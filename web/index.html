@@ -129,17 +129,18 @@
         <option value="th">泰语</option>
         <option value="vi">越南语</option>
       </select>
-      <button id="btnVideo" class="btn-primary" type="button">翻译字幕</button>
+      <button id="btnVideo" class="btn-primary" type="button">翻译并配音</button>
     </div>
 
     <div id="videoOut" class="prose">
       <h2>这一步做什么</h2>
-      <p>保留原声、把视频里的中文换成目标语言，并生成对应字幕。卖点讲解、开箱、桌面实拍这类口播素材，一条视频要发多个市场时最省事。</p>
+      <p>把中文口播视频放进来，生成目标语言字幕（可下载 .srt），再用 AI 配音合成一段新成片：画面仍是原视频，声音换成所选语言。英语、泰语、越南语都可以。口型不同步。</p>
       <h2>边界</h2>
       <ul>
-        <li>做：语音识别 → 翻译 → 字幕轨 → 可选 TTS 配音轨</li>
-        <li>不做：口型同步（lip sync）、原声音色克隆</li>
-        <li>耗时：1 分钟视频约 40–90 秒，走异步任务 + 轮询</li>
+        <li>做：语音识别 → 翻译 → 字幕轨（.srt）→ TTS 配音成片</li>
+        <li>不做：口型同步（lip sync）、原声音色克隆、改嘴型</li>
+        <li>成片合成需要本机已安装 ffmpeg；没有的话仍会出字幕和 .srt，mock 下会尽量用原视频拷贝作为可播放成片</li>
+        <li>耗时：1 分钟视频约 40–90 秒出字幕，配音合成稍长，走异步任务 + 轮询</li>
       </ul>
     </div>
   </section>

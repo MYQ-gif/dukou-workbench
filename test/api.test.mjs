@@ -60,7 +60,7 @@ before(async () => {
       AI_MOCK: '1',
       DUKOU_DATA_DIR: sandbox,
       RL_LOCALHOST: 'strict', // 本机也走限流，否则限流用例测不到
-      RL_JOBS_PER_MIN: '5',
+      RL_JOBS_PER_MIN: '8',
       RL_UPLOADS_PER_MIN: '5',
       RL_WRITES_PER_MIN: '100',
     },
@@ -306,11 +306,42 @@ test('GET /api/ledger 按币种分组，且保留前端依赖的顶层字段', a
   assert.equal(body.summary.profit, 70, '顶层数字不应混入 USD');
 });
 
+/* ---------------- 视频翻译（mock） ---------------- */
+
+test('mock 视频任务返回字幕、可下载 srtUrl 与可播放 videoUrl', async () => {
+  const r = await postJSON('/api/jobs', { type: 'video', productId, params: { targetLang: 'en' } });
+  assert.equal(r.status, 202);
+  const done = await waitJob(r.body.jobId, 30000);
+  assert.equal(done.status, 'done', `video 失败: ${JSON.stringify(done.error)}`);
+  const result = done.result;
+  assert.equal(result.lang, 'en');
+  assert.ok(Array.isArray(result.subtitles) && result.subtitles.length >= 3, '应有样例字幕');
+  assert.equal(typeof result.subtitles[0].start, 'number');
+  assert.equal(typeof result.subtitles[0].text, 'string');
+  assert.match(result.subtitles[0].text, /table|hand/i);
+  assert.ok(result.srtUrl, '应返回 srtUrl');
+  assert.match(result.srtUrl, /^\/files\/.+\.srt$/);
+  assert.ok(result.videoUrl, 'mock 在本机有 ffmpeg 时应返回可播放 videoUrl');
+  assert.match(result.videoUrl, /^\/files\//);
+  assert.ok(result.assetId);
+
+  const srt = await api(result.srtUrl);
+  assert.equal(srt.status, 200);
+  const srtText = await srt.text();
+  assert.match(srtText, /-->/);
+  assert.match(srtText, /This table was made by hand/);
+
+  const vid = await api(result.videoUrl);
+  assert.equal(vid.status, 200);
+  const buf = Buffer.from(await vid.arrayBuffer());
+  assert.ok(buf.length > 200, '成片应能下载且不是空文件');
+});
+
 /* ---------------- 限流 ---------------- */
 
 test('POST /api/jobs 超过每分钟上限返回 429 RATE_LIMITED 并带 Retry-After', async () => {
   let limited = null;
-  // 上限设为 5；前面用例已经用掉一些，这里连打直到触发
+  // 上限设为 8；前面用例已经用掉一些，这里连打直到触发
   for (let i = 0; i < 12; i++) {
     const r = await postJSON('/api/jobs', { type: 'copy', productId, params: { lang: 'en' } });
     if (r.status === 429) {
