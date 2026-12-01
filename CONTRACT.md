@@ -272,7 +272,11 @@ v2 改为**真实阶段上报**：出图链路按「已完成 i/n 张」推进�
   - `params.width` / `params.height` 基准像素，`null` 表示跟平台规格走（200–4000）
   - `params.quality ∈ 1k|2k|4k`，输出尺寸 = 基准 × (1 / 1.5 / 2)
   - `params.needModel`：是否需要模特出镜
-- `type=video`：`params.fileUrl`（先 `/api/uploads` 传上来的 `/files/x.mp4`）、`params.targetLang`、可选 `params.duration`、`params.filename`
+- `type=video`：`params.fileUrl`（先 `/api/uploads` 传上来的 `/files/x.mp4`）、`params.targetLang`、可选 `params.duration`、`params.filename`、可选 `params.hint`（**[v2.1 新增]**）
+  - `params.targetLang` ∈ `en|th|vi|ja|ko|ru|pt|zh`（**[v2.3 扩充]**：在 v2.2 基础上新增中文 `zh`，不区分简繁/地区变体）。不传或空白时默认 `en`。不在枚举内 → 400 `BAD_REQUEST`。
+  - `params.hint`：用户对视频内容/口播的补充说明，帮助翻译按语境理解多义词、避免直译误译。可选；不传、`null` 或空白字符串时行为与 v2 完全一致。
+  - 必须是字符串，最长 **1000** 个 Unicode 码点（按字符计）。超长或非字符串 → 400 `BAD_REQUEST`。
+  - 真实翻译（`AI_MOCK=0`）把 hint 写入翻译 prompt，仅作语境参考：不得把它当成口播原文，也不得用它覆盖 ASR 结果。mock 模式忽略 hint 文案，仍返回既有样例字幕，但不得因传入该字段而报错。
 - `type=copy`：`params.lang`，可选 `params.style`、`params.platform`
 - `type=clip`：`params.prompt`、`params.duration ∈ 5|10`、`params.resolution ∈ 480p|720p|1080p`、可选 `params.imageUrl`、`params.cameraFixed`
 - `type=geo`：`params.platform`、`params.lang`、可选 `params.brief`
@@ -397,12 +401,15 @@ body `{ "cap": "TEXT" | "IMAGE" | "ASR" | "VIDEO" }` → `{ ok, cap, ms, model, 
 存储保证（v2）：`data/db.json` 走 **tmp → fsync → rename** 原子替换，写入串行化；
 解析失败时转存为 `db.corrupt-<时间戳>.json` 而非静默清空；进程退出（SIGINT/SIGTERM）前同步刷盘。
 
-自测：`node --test test/`（28 条用例，全部在 `AI_MOCK=1` 下跑，不消耗真实额度）。
+自测：`node --test test/`（32 条用例，全部在 `AI_MOCK=1` 下跑，不消耗真实额度）。
 
 ## 6. 变更记录
 
 | 日期 | 版本 | 变更 | 提出人 |
 |------|------|------|--------|
+| 2026-12-01 | **v2.3** | `type=video` 的 `params.targetLang` 枚举由 `en|th|vi|ja|ko|ru|pt` 扩充为 `en|th|vi|ja|ko|ru|pt|zh`（中文）；不拆分 zh-CN / 简繁体。不在枚举内仍返回 400 `BAD_REQUEST`。不传时仍默认 `en` | 马 |
+| 2026-12-01 | **v2.2** | `type=video` 的 `params.targetLang` 枚举由 `en|th|vi` 扩充为 `en|th|vi|ja|ko|ru|pt`（日语、韩语、俄语、葡萄牙语）；不在枚举内返回 400 `BAD_REQUEST`。不传时仍默认 `en` | 马 |
+| 2026-12-01 | **v2.1** | `type=video` 新增可选 `params.hint`：用户对视频内容/口播的补充说明，字符串，最长 1000 个 Unicode 码点；超长或非字符串返回 400 `BAD_REQUEST`。留空或不传时行为与 v2 一致。真实翻译将其写入 prompt 作语境参考，不覆盖 ASR 结果 | 马 |
 | 2026-11-28 | **v2** | **契约与实现对齐**：补登记 `DELETE /api/assets/:id`、`POST /api/assets/:id/restore`、`DELETE /api/jobs/:id`；新增 `GET /api/jobs`；补登记 `type=analyze`；Product 补 `market/brief/visualSpec/analysis`；Asset `kind` 补 `display/mockup/angle_real`，meta 补 `originalName/angle`，补 `deletedAt`；PATCH 白名单补全；uploads 补 `kind/angle/x-filename` 与魔数校验；端口统一 8790；轮询统一 1000ms；错误码补 `METHOD_NOT_ALLOWED`；新增限流与额度护栏（`RATE_LIMITED` 落地）；ledger 新增 `byCurrency`（顶层字段保持兼容）；静态资源支持 ETag/304/Range；Job 新增 `stage` 且 `progress` 改为真实上报 | 后端 |
 | 2026-11-24 | v1.5 | 新增 `DELETE /api/assets/:id` 与 `PATCH` 的 `detailOrder` | 主人 |
 | 2026-11-24 | v1.4 | 新增 type=detail：一次出六段详情页图 + 每段文案 | 主人 |

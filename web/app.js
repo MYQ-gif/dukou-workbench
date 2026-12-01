@@ -1732,7 +1732,10 @@ $('#btnVideo').onclick = async () => {
       state.videoUrl = data.url;
     }
     out.innerHTML = '<p class="muted">转写、翻译并配音中…（1 分钟视频约 40–90 秒出字幕）</p>';
-    const { jobId } = await api('/api/jobs', { method: 'POST', body: { type: 'video', productId: state.current.id, params: { targetLang: $('#vLang').value, fileUrl: state.videoUrl || null, duration: state.videoDuration || null, filename: state.video?.name || null } } });
+    const hint = ($('#vHint')?.value || '').trim();
+    const params = { targetLang: $('#vLang').value, fileUrl: state.videoUrl || null, duration: state.videoDuration || null, filename: state.video?.name || null };
+    if (hint) params.hint = hint;
+    const { jobId } = await api('/api/jobs', { method: 'POST', body: { type: 'video', productId: state.current.id, params } });
     const result = await jobPromise(jobId);
     const rows = (result.subtitles || []).map((s) => `<tr><td class="ts">${s.start}–${s.end}s</td><td>${esc(s.text)}</td></tr>`).join('');
     const lang = result.lang || $('#vLang').value || 'en';
