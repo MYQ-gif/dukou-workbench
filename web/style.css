@@ -1168,6 +1168,26 @@ html[data-theme='dark'] {
 .hint-row { grid-template-columns: 1fr; color: var(--muted); }
 .ts { color: var(--muted); font-variant-numeric: tabular-nums; }
 
+/* 视频翻译：补充说明输入框（马） */
+.panel[data-panel="video"] #vHint {
+  flex: 1 1 240px;
+  min-width: 180px;
+}
+
+/* 视频翻译结果：成片播放器 + 字幕表（马） */
+#videoOut .dub-player {
+  display: block;
+  width: 100%;
+  max-width: 640px;
+  background: #000;
+  border: 1px solid var(--rule);
+  margin: 8px 0 12px;
+}
+#videoOut .link { margin: 0 16px 12px 0; display: inline-block; }
+#videoOut table { width: 100%; border-collapse: collapse; margin: 8px 0 16px; }
+#videoOut td { padding: 6px 8px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+#videoOut td.ts { width: 7.5em; white-space: nowrap; }
+
 /* 数字与状态上色：收入绿、成本红、利润墨色 */
 .stat-value { color: var(--ink); }
 .stat-value.cost { color: var(--bad); }

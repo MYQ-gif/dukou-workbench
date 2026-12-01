@@ -37,6 +37,44 @@ const MAX_UPLOAD = 15 * 1024 * 1024;
 const MAX_MEDIA = 80 * 1024 * 1024;
 const VERSION = '1.2.0';
 const JOB_TYPES = ['image', 'video', 'copy', 'clip', 'visual', 'analyze', 'geo', 'inquiry', 'detail'];
+const VIDEO_HINT_MAX = 1000; // type=video params.hint 最长 Unicode 码点数，见 CONTRACT
+const VIDEO_TARGET_LANGS = ['en', 'th', 'vi', 'ja', 'ko', 'ru', 'pt', 'zh'];
+
+function badRequest(message) {
+  const err = new Error(message);
+  err.code = 'BAD_REQUEST';
+  return err;
+}
+
+function normalizeVideoParams(params) {
+  const next = { ...(params || {}) };
+  if (!Object.prototype.hasOwnProperty.call(next, 'hint') || next.hint == null) {
+    delete next.hint;
+  } else if (typeof next.hint !== 'string') {
+    throw badRequest('params.hint must be a string');
+  } else {
+    const hint = next.hint.trim();
+    if ([...hint].length > VIDEO_HINT_MAX) {
+      throw badRequest(`params.hint must be at most ${VIDEO_HINT_MAX} characters`);
+    }
+    if (hint) next.hint = hint;
+    else delete next.hint;
+  }
+
+  if (next.targetLang == null || next.targetLang === '') {
+    next.targetLang = 'en';
+  } else if (typeof next.targetLang !== 'string') {
+    throw badRequest('params.targetLang must be a string');
+  } else {
+    const lang = next.targetLang.trim().toLowerCase();
+    if (!VIDEO_TARGET_LANGS.includes(lang)) {
+      throw badRequest(`params.targetLang must be ${VIDEO_TARGET_LANGS.join('|')}`);
+    }
+    next.targetLang = lang;
+  }
+  return next;
+}
+
 
 const MEDIA_EXT = {
   'video/mp4': 'mp4',
@@ -531,14 +569,24 @@ const server = http.createServer(async (req, res) => {
         return fail(res, 400, 'BAD_REQUEST', 'productId is required and must exist');
       }
 
+      let params = body.params || {};
+      if (type === 'video') {
+        try {
+          params = normalizeVideoParams(params);
+        } catch (err) {
+          if (err.code === 'BAD_REQUEST') return fail(res, 400, 'BAD_REQUEST', err.message);
+          throw err;
+        }
+      }
+
       // 额度护栏：真实模式才计费，mock 一律放行
       const mock = aiMode() === 'mock';
-      const quota = rl.checkQuota({ type, params: body.params || {}, mock });
+      const quota = rl.checkQuota({ type, params, mock });
       if (!quota.ok) {
         return fail(res, 429, 'RATE_LIMITED', quota.message, { 'retry-after': '3600' });
       }
 
-      const job = jobs.create(db, { type, productId: body.productId, params: body.params || {} });
+      const job = jobs.create(db, { type, productId: body.productId, params });
       rl.recordUsage({ type, estimate: quota.estimate, count: quota.count, mock });
       persist();
       return send(res, 202, { jobId: job.id, status: job.status });

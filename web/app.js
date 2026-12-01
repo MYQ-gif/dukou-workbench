@@ -1731,11 +1731,22 @@ $('#btnVideo').onclick = async () => {
       if (!res.ok) throw new Error(formatHttpError(res, data, '上传失败'));
       state.videoUrl = data.url;
     }
-    out.innerHTML = '<p class="muted">转写 + 翻译中…（1 分钟视频约 40–90 秒）</p>';
-    const { jobId } = await api('/api/jobs', { method: 'POST', body: { type: 'video', productId: state.current.id, params: { targetLang: $('#vLang').value, fileUrl: state.videoUrl || null, duration: state.videoDuration || null, filename: state.video?.name || null } } });
+    out.innerHTML = '<p class="muted">转写、翻译并配音中…（1 分钟视频约 40–90 秒出字幕）</p>';
+    const hint = ($('#vHint')?.value || '').trim();
+    const params = { targetLang: $('#vLang').value, fileUrl: state.videoUrl || null, duration: state.videoDuration || null, filename: state.video?.name || null };
+    if (hint) params.hint = hint;
+    const { jobId } = await api('/api/jobs', { method: 'POST', body: { type: 'video', productId: state.current.id, params } });
     const result = await jobPromise(jobId);
     const rows = (result.subtitles || []).map((s) => `<tr><td class="ts">${s.start}–${s.end}s</td><td>${esc(s.text)}</td></tr>`).join('');
-    out.innerHTML = `<h3>结果</h3><div class="muted">${result.videoUrl ? '成片已生成' : 'mock：只出字幕，不出成片（不做 lip sync）'}</div><h3>字幕</h3><table>${rows}</table>`;
+    const lang = result.lang || $('#vLang').value || 'en';
+    const player = result.videoUrl
+      ? `<video class="dub-player" src="${esc(result.videoUrl)}" controls playsinline preload="metadata"></video>`
+      : '<p class="muted">成片未生成</p>';
+    const srt = result.srtUrl
+      ? `<a class="link" href="${esc(result.srtUrl)}" download="subtitles-${esc(lang)}.srt">下载字幕 .srt</a>`
+      : '';
+    const note = result.note ? `<div class="muted">${esc(result.note)}</div>` : '';
+    out.innerHTML = `<h3>成片</h3>${player}${srt}${note}<h3>字幕</h3><table>${rows || '<tr><td class="muted">没有字幕</td></tr>'}</table>`;
   } catch (e) {
     out.innerHTML = `<p class="err">失败：${esc(e.message)}</p>`;
   }

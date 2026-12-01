@@ -60,7 +60,7 @@ before(async () => {
       AI_MOCK: '1',
       DUKOU_DATA_DIR: sandbox,
       RL_LOCALHOST: 'strict', // 本机也走限流，否则限流用例测不到
-      RL_JOBS_PER_MIN: '5',
+      RL_JOBS_PER_MIN: '16',
       RL_UPLOADS_PER_MIN: '5',
       RL_WRITES_PER_MIN: '100',
     },
@@ -306,12 +306,94 @@ test('GET /api/ledger 按币种分组，且保留前端依赖的顶层字段', a
   assert.equal(body.summary.profit, 70, '顶层数字不应混入 USD');
 });
 
+/* ---------------- 视频翻译（mock） ---------------- */
+
+test('mock 视频任务返回字幕、可下载 srtUrl 与可播放 videoUrl', async () => {
+  const r = await postJSON('/api/jobs', { type: 'video', productId, params: { targetLang: 'en' } });
+  assert.equal(r.status, 202);
+  const done = await waitJob(r.body.jobId, 30000);
+  assert.equal(done.status, 'done', `video 失败: ${JSON.stringify(done.error)}`);
+  const result = done.result;
+  assert.equal(result.lang, 'en');
+  assert.ok(Array.isArray(result.subtitles) && result.subtitles.length >= 3, '应有样例字幕');
+  assert.equal(typeof result.subtitles[0].start, 'number');
+  assert.equal(typeof result.subtitles[0].text, 'string');
+  assert.match(result.subtitles[0].text, /table|hand/i);
+  assert.ok(result.srtUrl, '应返回 srtUrl');
+  assert.match(result.srtUrl, /^\/files\/.+\.srt$/);
+  assert.ok(result.videoUrl, 'mock 在本机有 ffmpeg 时应返回可播放 videoUrl');
+  assert.match(result.videoUrl, /^\/files\//);
+  assert.ok(result.assetId);
+
+  const srt = await api(result.srtUrl);
+  assert.equal(srt.status, 200);
+  const srtText = await srt.text();
+  assert.match(srtText, /-->/);
+  assert.match(srtText, /This table was made by hand/);
+
+  const vid = await api(result.videoUrl);
+  assert.equal(vid.status, 200);
+  const buf = Buffer.from(await vid.arrayBuffer());
+  assert.ok(buf.length > 200, '成片应能下载且不是空文件');
+});
+
+test('mock 视频任务传入 hint 不报错，仍返回既有样例字幕', async () => {
+  const r = await postJSON('/api/jobs', {
+    type: 'video',
+    productId,
+    params: { targetLang: 'en', hint: '这是广东说唱，「高燃」指高能量卡点歌曲，不是 expert' },
+  });
+  assert.equal(r.status, 202, JSON.stringify(r.body));
+  const done = await waitJob(r.body.jobId, 30000);
+  assert.equal(done.status, 'done', `video+hint 失败: ${JSON.stringify(done.error)}`);
+  const result = done.result;
+  assert.ok(Array.isArray(result.subtitles) && result.subtitles.length >= 3);
+  assert.match(result.subtitles[0].text, /table|hand/i, 'mock 不应因 hint 改掉样例字幕');
+  assert.ok(result.srtUrl);
+});
+
+test('视频任务 hint 超长返回 400 BAD_REQUEST', async () => {
+  const tooLong = await postJSON('/api/jobs', {
+    type: 'video',
+    productId,
+    params: { targetLang: 'en', hint: '字'.repeat(1001) },
+  });
+  assert.equal(tooLong.status, 400);
+  assert.equal(tooLong.body.error.code, 'BAD_REQUEST');
+  assert.match(String(tooLong.body.error.message || ''), /hint|1000/i);
+});
+
+test('视频目标语言接受 ja/ko/ru/pt/zh，非法语言返回 400', async () => {
+  const bad = await postJSON('/api/jobs', { type: 'video', productId, params: { targetLang: 'xx' } });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.body.error.code, 'BAD_REQUEST');
+  assert.match(String(bad.body.error.message || ''), /targetLang/i);
+
+  const expect = {
+    ja: /テーブル|手作り|一点/,
+    ko: /테이블|수작업|한 점/,
+    ru: /стол|вручную|экземпляр/i,
+    pt: /mesa|mão|Peça única|maciça/i,
+    zh: /桌子|手工|实木|只此一件/,
+  };
+  for (const [lang, re] of Object.entries(expect)) {
+    const r = await postJSON('/api/jobs', { type: 'video', productId, params: { targetLang: lang } });
+    assert.equal(r.status, 202, `${lang} 应被接受: ${JSON.stringify(r.body)}`);
+    const done = await waitJob(r.body.jobId, 30000);
+    assert.equal(done.status, 'done', `${lang} 失败: ${JSON.stringify(done.error)}`);
+    assert.equal(done.result.lang, lang);
+    assert.ok(Array.isArray(done.result.subtitles) && done.result.subtitles.length >= 3);
+    const blob = done.result.subtitles.map((s) => s.text).join(' ');
+    assert.match(blob, re, `${lang} 应返回对应样例字幕`);
+  }
+});
+
 /* ---------------- 限流 ---------------- */
 
 test('POST /api/jobs 超过每分钟上限返回 429 RATE_LIMITED 并带 Retry-After', async () => {
   let limited = null;
-  // 上限设为 5；前面用例已经用掉一些，这里连打直到触发
-  for (let i = 0; i < 12; i++) {
+  // 上限设为 16；前面用例已经用掉一些，这里连打直到触发
+  for (let i = 0; i < 24; i++) {
     const r = await postJSON('/api/jobs', { type: 'copy', productId, params: { lang: 'en' } });
     if (r.status === 429) {
       limited = r;
