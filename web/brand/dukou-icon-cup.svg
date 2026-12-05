@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- 渡口 · 茶杯港湾：俯瞰一盏茶，茶面即港湾，小舟离岸，茶烟随风轻起 -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F8F6F1"/>
+      <stop offset="1" stop-color="#ECE6DB"/>
+    </linearGradient>
+    <radialGradient id="ceramic" cx="0.4" cy="0.35" r="0.75">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="0.7" stop-color="#F2EEE7"/>
+      <stop offset="1" stop-color="#DCD5C9"/>
+    </radialGradient>
+    <radialGradient id="tea" cx="0.42" cy="0.38" r="0.7">
+      <stop offset="0" stop-color="#F59A4E"/>
+      <stop offset="0.6" stop-color="#ED5A14"/>
+      <stop offset="1" stop-color="#B83E09"/>
+    </radialGradient>
+    <linearGradient id="steam" x1="0" y1="1" x2="0.4" y2="0">
+      <stop offset="0" stop-color="#1E5FCE"/>
+      <stop offset="1" stop-color="#9DBBF0"/>
+    </linearGradient>
+    <filter id="cupShadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="22" stdDeviation="22" flood-color="#111111" flood-opacity="0.20"/>
+    </filter>
+    <clipPath id="teaClip">
+      <circle cx="488" cy="560" r="214"/>
+    </clipPath>
+  </defs>
+
+  <rect x="0" y="0" width="1024" height="1024" rx="232" fill="url(#tile)"/>
+  <rect x="6" y="6" width="1012" height="1012" rx="226" fill="none" stroke="#111111" stroke-opacity="0.10" stroke-width="2"/>
+
+  <!-- 杯柄 -->
+  <path d="M742 512 C 836 496, 858 620, 758 634" fill="none" stroke="#111111" stroke-opacity="0.10" stroke-width="48" stroke-linecap="round" transform="translate(0 14)"/>
+  <path d="M742 512 C 836 496, 858 620, 758 634" fill="none" stroke="#E6E0D5" stroke-width="40" stroke-linecap="round"/>
+
+  <!-- 瓷杯 -->
+  <circle cx="488" cy="560" r="262" fill="url(#ceramic)" filter="url(#cupShadow)"/>
+  <circle cx="488" cy="560" r="262" fill="none" stroke="#111111" stroke-opacity="0.12" stroke-width="3"/>
+
+  <!-- 茶汤港湾 -->
+  <circle cx="488" cy="560" r="214" fill="url(#tea)"/>
+  <g clip-path="url(#teaClip)">
+    <!-- 尾迹涟漪 -->
+    <path d="M300 690 C 360 650, 410 640, 470 620" fill="none" stroke="#FFD9B5" stroke-width="10" stroke-linecap="round" stroke-opacity="0.75"/>
+    <path d="M318 734 C 390 690, 450 676, 500 664" fill="none" stroke="#FFD9B5" stroke-width="8" stroke-linecap="round" stroke-opacity="0.45"/>
+    <!-- 杯沿高光 -->
+    <path d="M330 450 C 380 380, 470 350, 560 362" fill="none" stroke="#FFFFFF" stroke-width="12" stroke-linecap="round" stroke-opacity="0.28"/>
+  </g>
+
+  <!-- 小舟（俯视，米白） -->
+  <g transform="rotate(-24 548 592)">
+    <path d="M488 592 Q 548 556 620 592 Q 548 628 488 592 Z" fill="#F4F1EB"/>
+    <line x1="520" y1="592" x2="596" y2="592" stroke="#111111" stroke-width="6" stroke-linecap="round" stroke-opacity="0.55"/>
+  </g>
+
+  <!-- 茶烟随风：从杯中升起，向右上被风吹弯 -->
+  <path d="M520 470
+           C 470 400, 520 330, 600 300
+           C 680 270, 700 220, 676 168
+           C 730 220, 722 300, 640 336
+           C 570 366, 540 410, 552 470 Z"
+        fill="url(#steam)" fill-opacity="0.92"/>
+  <path d="M676 168 C 700 140, 740 128, 772 136" fill="none" stroke="#9DBBF0" stroke-width="12" stroke-linecap="round" stroke-opacity="0.6"/>
+</svg>

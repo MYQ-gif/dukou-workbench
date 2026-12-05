@@ -334,12 +334,33 @@ const server = http.createServer(async (req, res) => {
 
     /* ---- 1b. 模型供应商状态 + 用量 ---- */
     if (m === 'GET' && p === '/api/meta') {
+      const imageModels = [];
+      const seenModel = new Set();
+      const pushModel = (id, label) => {
+        const cleanId = String(id || '').trim();
+        if (!cleanId || seenModel.has(cleanId)) return;
+        seenModel.add(cleanId);
+        imageModels.push({ id: cleanId, label: String(label || cleanId).trim() });
+      };
+      if (process.env.IMAGE_MODEL_PRESETS) {
+        for (const item of process.env.IMAGE_MODEL_PRESETS.split(',')) {
+          const [a, b] = item.split('|').map((x) => x.trim());
+          if (b) pushModel(b, a);
+          else if (a) pushModel(a, a);
+        }
+      }
+      if (process.env.IMAGE_MODEL_DRAFT) pushModel(process.env.IMAGE_MODEL_DRAFT, '🧪 测试省钱');
+      if (process.env.IMAGE_MODEL) pushModel(process.env.IMAGE_MODEL, '默认模型');
+      if (process.env.IMAGE_MODEL_PRO) pushModel(process.env.IMAGE_MODEL_PRO, '🏆 路演旗舰');
+
       return send(res, 200, {
         version: VERSION,
         counts: { products: db.products.length, assets: db.assets.length, jobs: db.jobs.length },
         providers: providerStatus(),
         mockCaps: String(process.env.MOCK_CAPS || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean),
         markets: visual.MARKETS.map((x) => ({ id: x.id, label: x.label, lang: x.lang })),
+        styles: visual.VISUAL_STYLES.map((s) => ({ id: s.id, label: s.label })),
+        imageModels,
         usage: rl.usageSnapshot(),
         inFlight: jobs.inFlight(),
       });

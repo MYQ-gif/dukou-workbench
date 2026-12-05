@@ -30,3 +30,7 @@ node_modules/
 
 # 交接压缩包（按需本地生成，体积大，不进仓库）
 *.zip
+
+# 本地数据备份与临时提取脚本
+_localbackup/
+_extract.cjs

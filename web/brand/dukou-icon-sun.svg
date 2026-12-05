@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- 渡口 · 渡口圆日：品牌蓝橙圆点 + 一道风起的茶烟笔触 + 地平线小舟 -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1A1B1F"/>
+      <stop offset="1" stop-color="#0C0D0F"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="0.15" y1="0.1" x2="0.85" y2="0.9">
+      <stop offset="0" stop-color="#1E5FCE"/>
+      <stop offset="0.55" stop-color="#9A5A8E"/>
+      <stop offset="1" stop-color="#ED5A14"/>
+    </linearGradient>
+    <clipPath id="aboveHorizon">
+      <rect x="0" y="0" width="1024" height="664"/>
+    </clipPath>
+  </defs>
+
+  <rect x="0" y="0" width="1024" height="1024" rx="232" fill="url(#tile)"/>
+  <rect x="6" y="6" width="1012" height="1012" rx="226" fill="none" stroke="#F4F1EB" stroke-opacity="0.08" stroke-width="2"/>
+
+  <!-- 圆日（被地平线截断，像日出于渡口） -->
+  <circle cx="512" cy="520" r="238" fill="url(#sun)" clip-path="url(#aboveHorizon)"/>
+
+  <!-- 风起茗烟：一笔由粗到细的米白风痕扫过圆日 -->
+  <path d="M190 552
+           C 320 470, 430 560, 548 488
+           C 640 432, 720 400, 846 418
+           C 734 424, 664 462, 572 520
+           C 452 596, 330 520, 190 552 Z"
+        fill="#F4F1EB"/>
+  <path d="M846 418 C 880 422, 900 410, 912 392" fill="none" stroke="#F4F1EB" stroke-width="9" stroke-linecap="round" stroke-opacity="0.55"/>
+
+  <!-- 地平线 -->
+  <line x1="168" y1="664" x2="856" y2="664" stroke="#F4F1EB" stroke-width="12" stroke-linecap="round"/>
+
+  <!-- 小舟剪影 -->
+  <path d="M600 622 L 712 622 Q 702 650 676 652 L 628 652 Q 606 650 600 622 Z" fill="#ED5A14"/>
+  <line x1="652" y1="624" x2="652" y2="566" stroke="#F4F1EB" stroke-width="7" stroke-linecap="round"/>
+  <path d="M658 572 L 658 616 L 694 616 Z" fill="#F4F1EB"/>
+
+  <!-- 倒影短线 -->
+  <line x1="300" y1="712" x2="724" y2="712" stroke="#F4F1EB" stroke-width="8" stroke-linecap="round" stroke-opacity="0.32"/>
+  <line x1="404" y1="752" x2="620" y2="752" stroke="#F4F1EB" stroke-width="7" stroke-linecap="round" stroke-opacity="0.18"/>
+</svg>

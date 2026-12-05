@@ -1,0 +1,1594 @@
+/* ============================================================================
+   渡口 · Liquid Glass 主题（参考「茗烟轻の单词」Liquid Glass 视觉体系）
+   只作用于 html[data-ui-style="apple"]，不影响经典渡口模式与任何业务逻辑
+   ============================================================================ */
+
+:root {
+  --lg-ease: cubic-bezier(0.22, 0.8, 0.3, 1);
+  --lg-ease-tap: cubic-bezier(0.3, 0.8, 0.4, 1);
+  --lg-r-xl: 30px;
+  --lg-r-l: 22px;
+  --lg-r-m: 16px;
+  --lg-r-s: 11px;
+  --lg-r-xs: 8px;
+}
+
+/* ---------- Light Mode: 茗烟轻の单词同款 Liquid Glass（默认） ---------- */
+html[data-ui-style="apple"][data-ui-mode="light"] {
+  color-scheme: light;
+  --lg-ink: #10141c;
+  --lg-ink-2: #5c6675;
+  --lg-ink-3: #8a94a4;
+  --lg-glass: rgba(255, 255, 255, 0.58);
+  --lg-glass-2: rgba(255, 255, 255, 0.42);
+  --lg-glass-3: rgba(255, 255, 255, 0.30);
+  --lg-panel-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.52));
+  --lg-card-bg: linear-gradient(165deg, rgba(255, 255, 255, 0.86), rgba(244, 247, 255, 0.66));
+  --lg-btn-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(246, 248, 253, 0.78));
+  --lg-tab-active: linear-gradient(180deg, #ffffff, #f4f6fb);
+  --lg-input-bg: rgba(255, 255, 255, 0.74);
+  --lg-popover-bg: linear-gradient(165deg, rgba(255, 255, 255, 0.86), rgba(246, 249, 255, 0.76));
+  --lg-hair: rgba(255, 255, 255, 0.76);
+  --lg-hair-2: rgba(255, 255, 255, 0.48);
+  --lg-edge: rgba(20, 28, 46, 0.08);
+  --lg-edge-strong: rgba(20, 28, 46, 0.14);
+  --lg-specular: rgba(255, 255, 255, 0.92);
+  --lg-accent: #0a84ff;
+  --lg-accent-2: #3d9bff;
+  --lg-accent-soft: rgba(10, 132, 255, 0.11);
+  --lg-green: #1fb85a;
+  --lg-red: #ff453a;
+  --lg-orange: #f08c00;
+  --lg-yellow: #d99400;
+  --lg-teal: #0aa6c7;
+  --lg-violet: #5e5ce6;
+  --lg-sh-1: 0 1px 2px rgba(16, 22, 36, 0.06), 0 4px 14px rgba(16, 22, 36, 0.06);
+  --lg-sh-2: 0 2px 6px rgba(16, 22, 36, 0.07), 0 12px 34px rgba(16, 22, 36, 0.10);
+  --lg-sh-3: 0 10px 26px rgba(16, 22, 36, 0.10), 0 30px 72px rgba(16, 22, 36, 0.14);
+  --lg-saturate: saturate(185%) blur(28px);
+  --lg-saturate-soft: saturate(165%) blur(16px);
+  --lg-bg-mesh:
+    radial-gradient(58% 44% at 10% 6%, rgba(126, 166, 255, 0.55), transparent 62%),
+    radial-gradient(52% 42% at 92% 10%, rgba(186, 146, 255, 0.50), transparent 64%),
+    radial-gradient(60% 50% at 84% 96%, rgba(112, 226, 208, 0.46), transparent 62%),
+    radial-gradient(52% 44% at 14% 92%, rgba(255, 208, 150, 0.44), transparent 62%),
+    linear-gradient(180deg, #f7f9fe 0%, #eaeef8 48%, #eef1f8 100%);
+  --lg-tile-1-tint: rgba(255, 198, 92, 0.18);
+  --lg-tile-2-tint: rgba(10, 132, 255, 0.12);
+  --lg-tile-3-tint: rgba(31, 184, 90, 0.13);
+  --lg-tile-4-tint: rgba(240, 140, 0, 0.14);
+}
+
+/* ---------- Dark Mode: 夜幕 Liquid Glass ---------- */
+html[data-ui-style="apple"][data-ui-mode="dark"] {
+  color-scheme: dark;
+  --lg-ink: #f2f5fb;
+  --lg-ink-2: #a9b4c7;
+  --lg-ink-3: #7c879b;
+  --lg-glass: rgba(24, 30, 46, 0.58);
+  --lg-glass-2: rgba(20, 26, 40, 0.48);
+  --lg-glass-3: rgba(255, 255, 255, 0.06);
+  --lg-panel-bg: linear-gradient(160deg, rgba(26, 33, 50, 0.68), rgba(18, 23, 36, 0.56));
+  --lg-card-bg: linear-gradient(165deg, rgba(34, 42, 62, 0.72), rgba(24, 30, 46, 0.56));
+  --lg-btn-bg: linear-gradient(180deg, rgba(48, 58, 82, 0.76), rgba(32, 40, 58, 0.68));
+  --lg-tab-active: linear-gradient(180deg, rgba(64, 78, 108, 0.92), rgba(44, 54, 78, 0.86));
+  --lg-input-bg: rgba(16, 21, 34, 0.72);
+  --lg-popover-bg: linear-gradient(165deg, rgba(28, 36, 54, 0.88), rgba(18, 24, 38, 0.82));
+  --lg-hair: rgba(255, 255, 255, 0.14);
+  --lg-hair-2: rgba(255, 255, 255, 0.09);
+  --lg-edge: rgba(255, 255, 255, 0.08);
+  --lg-edge-strong: rgba(255, 255, 255, 0.16);
+  --lg-specular: rgba(255, 255, 255, 0.16);
+  --lg-accent: #3d9bff;
+  --lg-accent-2: #6eb7ff;
+  --lg-accent-soft: rgba(61, 155, 255, 0.18);
+  --lg-green: #34d374;
+  --lg-red: #ff6961;
+  --lg-orange: #ff9f2e;
+  --lg-yellow: #ffd059;
+  --lg-teal: #2dd4ea;
+  --lg-violet: #8b89ff;
+  --lg-sh-1: 0 2px 6px rgba(0, 0, 0, 0.24), 0 6px 18px rgba(0, 0, 0, 0.22);
+  --lg-sh-2: 0 4px 12px rgba(0, 0, 0, 0.30), 0 16px 38px rgba(0, 0, 0, 0.32);
+  --lg-sh-3: 0 14px 34px rgba(0, 0, 0, 0.42), 0 36px 84px rgba(0, 0, 0, 0.46);
+  --lg-saturate: saturate(175%) blur(26px);
+  --lg-saturate-soft: saturate(155%) blur(16px);
+  --lg-bg-mesh:
+    radial-gradient(56% 42% at 12% 8%, rgba(78, 126, 255, 0.30), transparent 62%),
+    radial-gradient(50% 40% at 90% 12%, rgba(138, 98, 245, 0.26), transparent 64%),
+    radial-gradient(58% 48% at 84% 94%, rgba(44, 198, 186, 0.20), transparent 62%),
+    radial-gradient(48% 40% at 14% 90%, rgba(235, 162, 92, 0.16), transparent 62%),
+    linear-gradient(180deg, #0b101b 0%, #101727 48%, #0d1322 100%);
+  --lg-tile-1-tint: rgba(255, 208, 89, 0.12);
+  --lg-tile-2-tint: rgba(61, 155, 255, 0.14);
+  --lg-tile-3-tint: rgba(52, 211, 116, 0.12);
+  --lg-tile-4-tint: rgba(255, 159, 46, 0.13);
+}
+
+/* ---------- 背景柔光色雾 + 按标签切换的氛围光层 ---------- */
+html[data-ui-style="apple"] body {
+  background: var(--lg-bg-mesh) !important;
+  background-attachment: fixed !important;
+  background-size: cover !important;
+  color: var(--lg-ink) !important;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif !important;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  letter-spacing: -0.006em;
+  position: relative;
+}
+
+#lgAmbient {
+  display: none;
+  position: fixed;
+  inset: -8%;
+  z-index: 0;
+  pointer-events: none;
+  transition: opacity 0.45s var(--lg-ease), background 0.55s ease;
+}
+html[data-ui-style="apple"] #lgAmbient {
+  display: block;
+}
+html[data-ui-style="apple"][data-ui-mode="light"] #lgAmbient[data-tab="image"] {
+  background:
+    radial-gradient(46% 38% at 16% 14%, rgba(255, 196, 132, 0.36), transparent 68%),
+    radial-gradient(44% 36% at 86% 78%, rgba(126, 166, 255, 0.30), transparent 70%);
+}
+html[data-ui-style="apple"][data-ui-mode="light"] #lgAmbient[data-tab="video"] {
+  background:
+    radial-gradient(48% 40% at 20% 10%, rgba(120, 176, 255, 0.40), transparent 68%),
+    radial-gradient(46% 38% at 82% 84%, rgba(94, 224, 224, 0.34), transparent 70%);
+}
+html[data-ui-style="apple"][data-ui-mode="light"] #lgAmbient[data-tab="ledger"] {
+  background:
+    radial-gradient(48% 40% at 14% 12%, rgba(140, 226, 198, 0.42), transparent 68%),
+    radial-gradient(46% 38% at 88% 82%, rgba(150, 182, 255, 0.34), transparent 70%);
+}
+html[data-ui-style="apple"][data-ui-mode="light"] #lgAmbient[data-tab="api"] {
+  background:
+    radial-gradient(50% 42% at 14% 10%, rgba(138, 122, 240, 0.36), transparent 68%),
+    radial-gradient(46% 40% at 88% 86%, rgba(112, 214, 245, 0.30), transparent 70%);
+}
+html[data-ui-style="apple"][data-ui-mode="dark"] #lgAmbient[data-tab="image"] {
+  background:
+    radial-gradient(46% 38% at 16% 14%, rgba(94, 138, 255, 0.16), transparent 68%),
+    radial-gradient(44% 36% at 86% 78%, rgba(168, 122, 255, 0.14), transparent 70%);
+}
+html[data-ui-style="apple"][data-ui-mode="dark"] #lgAmbient[data-tab="video"] {
+  background:
+    radial-gradient(48% 40% at 20% 10%, rgba(61, 155, 255, 0.18), transparent 68%),
+    radial-gradient(46% 38% at 82% 84%, rgba(45, 212, 234, 0.14), transparent 70%);
+}
+html[data-ui-style="apple"][data-ui-mode="dark"] #lgAmbient[data-tab="ledger"] {
+  background:
+    radial-gradient(48% 40% at 14% 12%, rgba(52, 211, 116, 0.15), transparent 68%),
+    radial-gradient(46% 38% at 88% 82%, rgba(61, 155, 255, 0.14), transparent 70%);
+}
+html[data-ui-style="apple"][data-ui-mode="dark"] #lgAmbient[data-tab="api"] {
+  background:
+    radial-gradient(50% 42% at 14% 10%, rgba(139, 137, 255, 0.18), transparent 68%),
+    radial-gradient(46% 40% at 88% 86%, rgba(45, 212, 234, 0.13), transparent 70%);
+}
+
+html[data-ui-style="apple"] .topbar,
+html[data-ui-style="apple"] .sheet {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------- 顶栏：通透玻璃顶栏 + 胶囊状态 ---------- */
+html[data-ui-style="apple"] .topbar {
+  height: 54px !important;
+  flex: 0 0 54px !important;
+  padding: 0 18px !important;
+  background: transparent !important;
+  border-bottom: none !important;
+  box-shadow: none !important;
+  color: var(--lg-ink) !important;
+}
+html[data-ui-style="apple"] .mark,
+html[data-ui-style="apple"] .brand-mark {
+  width: 30px !important;
+  height: 30px !important;
+  border-radius: 8px !important;
+  border: none !important;
+  background: transparent !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.24) !important;
+}
+html[data-ui-style="apple"] .brand-name {
+  font-size: 16px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.02em;
+  color: var(--lg-ink) !important;
+}
+html[data-ui-style="apple"] .brand-sub {
+  color: var(--lg-ink-2) !important;
+}
+
+/* 顶栏按钮与健康胶囊 */
+html[data-ui-style="apple"] .btn-products,
+html[data-ui-style="apple"] .btn-warehouse,
+html[data-ui-style="apple"] .btn-theme {
+  height: 32px !important;
+  padding: 0 12px !important;
+  border-radius: 999px !important;
+  background: var(--lg-glass) !important;
+  -webkit-backdrop-filter: var(--lg-saturate-soft) !important;
+  backdrop-filter: var(--lg-saturate-soft) !important;
+  border: 1px solid var(--lg-hair) !important;
+  color: var(--lg-ink) !important;
+  font-weight: 600 !important;
+  box-shadow: var(--lg-sh-1), inset 0 1px 0 var(--lg-specular) !important;
+  transition: transform 0.13s var(--lg-ease-tap), background 0.18s ease, box-shadow 0.18s ease !important;
+}
+html[data-ui-style="apple"] .btn-theme {
+  width: 32px !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+}
+html[data-ui-style="apple"] .btn-products:hover,
+html[data-ui-style="apple"] .btn-warehouse:hover,
+html[data-ui-style="apple"] .btn-theme:hover {
+  background: var(--lg-btn-bg) !important;
+  box-shadow: var(--lg-sh-2), inset 0 1px 0 var(--lg-specular) !important;
+  transform: translateY(-1px);
+}
+html[data-ui-style="apple"] .count {
+  border-radius: 999px !important;
+  padding: 2px 7px !important;
+  background: linear-gradient(180deg, var(--lg-accent-2), var(--lg-accent)) !important;
+  color: #ffffff !important;
+  border: none !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  box-shadow: 0 2px 6px rgba(10, 132, 255, 0.28) !important;
+}
+html[data-ui-style="apple"] .health {
+  padding: 5px 12px !important;
+  border-radius: 999px !important;
+  background: var(--lg-glass) !important;
+  -webkit-backdrop-filter: var(--lg-saturate-soft) !important;
+  backdrop-filter: var(--lg-saturate-soft) !important;
+  border: 1px solid var(--lg-hair) !important;
+  color: var(--lg-ink-2) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  box-shadow: var(--lg-sh-1), inset 0 1px 0 var(--lg-specular) !important;
+}
+
+/* ---------- 主工作区：整块 Liquid Glass 悬浮玻璃板 ---------- */
+html[data-ui-style="apple"] .sheet {
+  margin: 2px 14px 14px !important;
+  background: var(--lg-panel-bg) !important;
+  -webkit-backdrop-filter: var(--lg-saturate) !important;
+  backdrop-filter: var(--lg-saturate) !important;
+  border: 1px solid var(--lg-hair) !important;
+  border-radius: var(--lg-r-l) !important;
+  box-shadow: var(--lg-sh-3), inset 0 1px 0 var(--lg-specular) !important;
+  color: var(--lg-ink) !important;
+}
+html[data-ui-style="apple"] .screen-head {
+  padding: 18px 24px 0 !important;
+}
+html[data-ui-style="apple"] .screen-head h1 {
+  font-size: 22px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.025em !important;
+  color: var(--lg-ink) !important;
+}
+html[data-ui-style="apple"] .meta {
+  color: var(--lg-ink-2) !important;
+}
+
+/* ---------- macOS 分段导航控件（完全复刻茗烟轻の单词 nav） ---------- */
+html[data-ui-style="apple"] .tabs {
+  display: inline-flex !important;
+  align-self: flex-start;
+  margin: 12px 24px 0 !important;
+  padding: 4px !important;
+  gap: 3px !important;
+  background: var(--lg-glass-2) !important;
+  -webkit-backdrop-filter: var(--lg-saturate-soft) !important;
+  backdrop-filter: var(--lg-saturate-soft) !important;
+  border: 1px solid var(--lg-hair-2) !important;
+  border-radius: 15px !important;
+  box-shadow: inset 0 1px 0 var(--lg-specular), var(--lg-sh-1) !important;
+}
+html[data-ui-style="apple"] .tabs .tab {
+  min-width: 78px;
+  padding: 8px 14px !important;
+  margin: 0 !important;
+  border: none !important;
+  border-radius: 11px !important;
+  background: transparent !important;
+  color: var(--lg-ink-2) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease !important;
+}
+html[data-ui-style="apple"] .tabs .tab:hover {
+  background: rgba(255, 255, 255, 0.34) !important;
+  color: var(--lg-ink) !important;
+}
+html[data-ui-style="apple"][data-ui-mode="dark"] .tabs .tab:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+html[data-ui-style="apple"] .tabs .tab.active,
+html[data-ui-style="apple"] .tabs .tab[aria-selected="true"] {
+  background: var(--lg-tab-active) !important;
+  color: var(--lg-ink) !important;
+  box-shadow: 0 1px 2px rgba(16, 22, 36, 0.10), 0 3px 10px rgba(16, 22, 36, 0.08), inset 0 1px 0 var(--lg-specular) !important;
+}
+
+/* 内部面板透明化（避免与 .sheet 叠两层玻璃造成厚重发灰） */
+html[data-ui-style="apple"] .panel {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding: 16px 24px 18px !important;
+  color: var(--lg-ink) !important;
+}
+html[data-ui-style="apple"] .chat {
+  background: transparent !important;
+}
+
+/* 章节小标题：茗烟轻の单词标志性蓝色竖条 */
+html[data-ui-style="apple"] .panel h2,
+html[data-ui-style="apple"] .sub-h,
+html[data-ui-style="apple"] .msg.ai .bubble > h3,
+html[data-ui-style="apple"] .pf-group,
+html[data-ui-style="apple"] .wh-group {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0 !important;
+  margin-left: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  color: var(--lg-ink) !important;
+  font-size: 14.5px !important;
+  font-weight: 650 !important;
+  letter-spacing: -0.01em;
+}
+html[data-ui-style="apple"] .panel h2::before,
+html[data-ui-style="apple"] .sub-h::before,
+html[data-ui-style="apple"] .msg.ai .bubble > h3::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+  height: 15px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, var(--lg-accent-2), var(--lg-accent));
+  flex: none;
+}
+html[data-ui-style="apple"] .pf-group,
+html[data-ui-style="apple"] .wh-group {
+  font-size: 12px !important;
+  color: var(--lg-ink-3) !important;
+  padding: 6px 8px 4px !important;
+}
+
+/* ---------- 4 张入口快捷卡片：通透玻璃卡 + 柔色氛围 ---------- */
+html[data-ui-style="apple"] .tiles {
+  gap: 10px !important;
+}
+html[data-ui-style="apple"] .tiles .tile {
+  background: var(--lg-card-bg) !important;
+  border: 1px solid var(--lg-hair) !important;
+  border-left-width: 1px !important;
+  border-radius: var(--lg-r-m) !important;
+  padding: 14px 16px !important;
+  box-shadow: var(--lg-sh-1), inset 0 1px 0 var(--lg-specular) !important;
+  color: var(--lg-ink) !important;
+  transition: transform 0.14s var(--lg-ease), box-shadow 0.18s ease, border-color 0.18s ease !important;
+}
+html[data-ui-style="apple"] .tiles .tile:nth-child(4n + 1) {
+  background: linear-gradient(165deg, var(--lg-tile-1-tint), transparent 58%), var(--lg-card-bg) !important;
+}
+html[data-ui-style="apple"] .tiles .tile:nth-child(4n + 2) {
+  background: linear-gradient(165deg, var(--lg-tile-2-tint), transparent 58%), var(--lg-card-bg) !important;
+}
+html[data-ui-style="apple"] .tiles .tile:nth-child(4n + 3) {
+  background: linear-gradient(165deg, var(--lg-tile-3-tint), transparent 58%), var(--lg-card-bg) !important;
+}
+html[data-ui-style="apple"] .tiles .tile:nth-child(4n + 4) {
+  background: linear-gradient(165deg, var(--lg-tile-4-tint), transparent 58%), var(--lg-card-bg) !important;
+}
+html[data-ui-style="apple"] .tiles .tile .tile-t {
+  color: var(--lg-ink) !important;
+  font-weight: 650 !important;
+}
+html[data-ui-style="apple"] .tiles .tile .tile-d,
+html[data-ui-style="apple"] .tiles .tile .muted {
+  color: var(--lg-ink-2) !important;
+}
+@media (hover: hover) and (pointer: fine) {
+  html[data-ui-style="apple"]:not([data-ui-motion="reduced"]) .tiles .tile:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--lg-sh-2), inset 0 1px 0 var(--lg-specular) !important;
+    border-color: var(--lg-accent-2) !important;
+    filter: none !important;
+  }
+}
+
+/* ---------- 对话气泡与导演确认卡 ---------- */
+html[data-ui-style="apple"] .msg .avatar {
+  width: 28px !important;
+  height: 28px !important;
+  flex: 0 0 28px !important;
+  border-radius: 10px !important;
+  background: var(--lg-btn-bg) !important;
+  border: 1px solid var(--lg-hair) !important;
+  color: var(--lg-accent) !important;
+  font-weight: 700 !important;
+  box-shadow: var(--lg-sh-1), inset 0 1px 0 var(--lg-specular) !important;
+}
+html[data-ui-style="apple"] #chat .msg.ai .bubble {
+  background: var(--lg-card-bg) !important;
+  border: 1px solid var(--lg-hair) !important;
+  border-radius: 18px 18px 18px 6px !important;
+  padding: 13px 16px !important;
+  box-shadow: var(--lg-sh-1), inset 0 1px 0 var(--lg-specular) !important;
+  color: var(--lg-ink) !important;
+}
+html[data-ui-style="apple"] #chat .msg.user .bubble {
+  background: linear-gradient(180deg, var(--lg-accent-2), var(--lg-accent)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  border-radius: 18px 18px 6px 18px !important;
+  padding: 11px 15px !important;
+  box-shadow: 0 4px 14px rgba(10, 132, 255, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.42) !important;
+  color: #ffffff !important;
+}
+html[data-ui-style="apple"] #chat .msg.user .bubble *,
+html[data-ui-style="apple"] #chat .msg.user .bubble .muted {
+  color: rgba(255, 255, 255, 0.92) !important;
+}
+
+html[data-ui-style="apple"] .director-card {
+  background: var(--lg-card-bg) !important;
+  border: 1px solid var(--lg-hair) !important;
+  border-radius: var(--lg-r-m) !important;
+  padding: 14px 16px !important;
+  box-shadow: var(--lg-sh-1), inset 0 1px 0 var(--lg-specular) !important;
+}
+html[data-ui-style="apple"] .shots img {
+  border-radius: 12px !important;
+  border: 1px solid var(--lg-hair) !important;
+  box-shadow: var(--lg-sh-1) !important;
+}
+
+/* 覆盖经典像素版的 steps() 硬切动效，恢复丝滑液态玻璃入场 */
+@keyframes lgPanelRise {
+  from { opacity: 0; transform: translateY(8px) scale(0.992); }
+  to { opacity: 1; transform: none; }
+}
+html[data-ui-style="apple"] .msg.ai.fresh .bubble > * {
+  animation: none !important;
+  clip-path: none !important;
+}
+html[data-ui-style="apple"]:not([data-ui-motion="reduced"]) #chat .msg.fresh {
+  animation: lgPanelRise 240ms var(--lg-ease) both !important;
+}
+html[data-ui-style="apple"] .shots figure.drop,
+html[data-ui-style="apple"] .wh-item {
+  animation: lgPanelRise 220ms var(--lg-ease) both !important;
+}
+html[data-ui-style="apple"] .ripple {
+  border-radius: 50% !important;
+}
+
+/* ---------- 底部输入栏（磨砂玻璃底栏 + 统一玻璃控件） ---------- */
+html[data-ui-style="apple"] .composer {
+  margin: 0 -24px -18px !important;
+  padding: 12px 24px 14px !important;
+  background: var(--lg-glass-2) !important;
+  -webkit-backdrop-filter: var(--lg-saturate-soft) !important;
+  backdrop-filter: var(--lg-saturate-soft) !important;
+  border-top: 1px solid var(--lg-hair-2) !important;
+  box-shadow: inset 0 1px 0 var(--lg-specular) !important;
+}
+html[data-ui-style="apple"] .composer-hint,
+html[data-ui-style="apple"] .muted,
+html[data-ui-style="apple"] .muted-sm,
+html[data-ui-style="apple"] .note {
+  color: var(--lg-ink-2) !important;
+}
+
+/* 输入框、下拉、附件、芯片 */
+html[data-ui-style="apple"] input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+html[data-ui-style="apple"] textarea,
+html[data-ui-style="apple"] select,
+html[data-ui-style="apple"] .ctl,
+html[data-ui-style="apple"] #ask,
+html[data-ui-style="apple"] #imgCount,
+html[data-ui-style="apple"] #dukouModelSel,
+html[data-ui-style="apple"] .in.wide {
+  background: var(--lg-input-bg) !important;
+  color: var(--lg-ink) !important;
+  border: 1px solid var(--lg-hair-2) !important;
+  border-radius: var(--lg-r-s) !important;
+  box-shadow: inset 0 1px 2px rgba(16, 22, 36, 0.05), 0 1px 0 var(--lg-specular) !important;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease !important;
+}
+html[data-ui-style="apple"] input:focus,
+html[data-ui-style="apple"] textarea:focus,
+html[data-ui-style="apple"] select:focus,
+html[data-ui-style="apple"] #ask:focus {
+  border-color: var(--lg-accent) !important;
+  box-shadow: 0 0 0 3px var(--lg-accent-soft) !important;
+  outline: none !important;
+}
+
+html[data-ui-style="apple"] .btn-attach,
+html[data-ui-style="apple"] .btn,
+html[data-ui-style="apple"] .chip,
+html[data-ui-style="apple"] .upload-pill,
+html[data-ui-style="apple"] #btnInquiryMode,
+html[data-ui-style="apple"] #btnSkipPrepare,
+html[data-ui-style="apple"] .dukou-inq-chip {
+  background: var(--lg-btn-bg) !important;
+  color: var(--lg-ink) !important;
+  border: 1px solid var(--lg-hair) !important;
+  border-radius: var(--lg-r-s) !important;
+  box-shadow: var(--lg-sh-1), inset 0 1px 0 var(--lg-specular) !important;
+  transition: transform 0.13s var(--lg-ease-tap), box-shadow 0.18s ease, background 0.18s ease, border-color 0.16s ease !important;
+}
+html[data-ui-style="apple"] .btn-attach {
+  border-style: solid !important;
+  font-weight: 600 !important;
+}
+html[data-ui-style="apple"] .chip.on,
+html[data-ui-style="apple"] #btnInquiryMode.is-active {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(235, 244, 255, 0.92)) !important;
+  color: var(--lg-accent) !important;
+  border-color: rgba(10, 132, 255, 0.42) !important;
+  box-shadow: 0 1px 3px rgba(10, 132, 255, 0.18), inset 0 1px 0 #ffffff !important;
+}
+html[data-ui-style="apple"][data-ui-mode="dark"] .chip.on,
+html[data-ui-style="apple"][data-ui-mode="dark"] #btnInquiryMode.is-active {
+  background: rgba(61, 155, 255, 0.22) !important;
+  color: #93c9ff !important;
+  border-color: rgba(110, 183, 255, 0.48) !important;
+}
+html[data-ui-style="apple"] #btnSkipPrepare.is-on {
+  background: rgba(31, 184, 90, 0.14) !important;
+  border-color: rgba(31, 184, 90, 0.42) !important;
+  color: var(--lg-green) !important;
+}
+
+/* 主按钮：液态玻璃苹果蓝渐变 */
+html[data-ui-style="apple"] .btn-primary,
+html[data-ui-style="apple"] #btnSend,
+html[data-ui-style="apple"] .ask-foot .btn.primary {
+  background: linear-gradient(180deg, var(--lg-accent-2), var(--lg-accent)) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.25) !important;
+  border-radius: var(--lg-r-s) !important;
+  font-weight: 600 !important;
+  font-size: 13.5px !important;
+  box-shadow: 0 2px 8px rgba(10, 132, 255, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.45) !important;
+  transition: transform 0.13s var(--lg-ease-tap), box-shadow 0.18s ease, filter 0.15s ease !important;
+}
+html[data-ui-style="apple"] .btn-primary:hover,
+html[data-ui-style="apple"] #btnSend:hover {
+  filter: brightness(1.05);
+  box-shadow: 0 4px 14px rgba(10, 132, 255, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.55) !important;
+  transform: translateY(-1px);
+}
+html[data-ui-style="apple"] .btn-danger {
+  background: linear-gradient(180deg, #ff7670, #ef3b32) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  border-radius: var(--lg-r-s) !important;
+  box-shadow: 0 2px 8px rgba(239, 59, 50, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
+}
+html[data-ui-style="apple"] .link {
+  color: var(--lg-accent) !important;
+}
+
+/* 统一玻璃按压反馈 */
+html[data-ui-style="apple"]:not([data-ui-motion="reduced"]) button:active,
+html[data-ui-style="apple"]:not([data-ui-motion="reduced"]) .tile:active,
+html[data-ui-style="apple"]:not([data-ui-motion="reduced"]) .chip:active {
+  transform: scale(0.972) !important;
+}
+
+/* ---------- 进度条、记账、视频、接口列表 ---------- */
+html[data-ui-style="apple"] .progress .bar {
+  height: 8px !important;
+  border-radius: 999px !important;
+  background: var(--lg-edge) !important;
+  border: none !important;
+}
+html[data-ui-style="apple"] .progress .bar i {
+  background: linear-gradient(90deg, var(--lg-accent-2), var(--lg-accent)) !important;
+  border-radius: 999px !important;
+}
+html[data-ui-style="apple"] .stats {
+  gap: 10px !important;
+  border: none !important;
+  background: transparent !important;
+}
+html[data-ui-style="apple"] .stats .stat {
+  background: var(--lg-card-bg) !important;
+  border: 1px solid var(--lg-hair) !important;
+  border-top: 1px solid var(--lg-hair) !important;
+  border-radius: var(--lg-r-m) !important;
+  box-shadow: var(--lg-sh-1), inset 0 1px 0 var(--lg-specular) !important;
+  font-variant-numeric: tabular-nums;
+}
+html[data-ui-style="apple"] .ledger li,
+html[data-ui-style="apple"] .providers,
+html[data-ui-style="apple"] .ep {
+  background: var(--lg-glass) !important;
+  border: 1px solid var(--lg-hair-2) !important;
+  border-radius: var(--lg-r-m) !important;
+  box-shadow: inset 0 1px 0 var(--lg-specular) !important;
+}
+html[data-ui-style="apple"] .ep .m {
+  border-radius: 7px !important;
+  border: none !important;
+}
+html[data-ui-style="apple"] .chip-state {
+  border-radius: 999px !important;
+  border: none !important;
+  padding: 2px 9px !important;
+  font-weight: 600 !important;
+}
+html[data-ui-style="apple"] #videoOut .dub-player {
+  border-radius: var(--lg-r-m) !important;
+  border: 1px solid var(--lg-hair) !important;
+  box-shadow: var(--lg-sh-2) !important;
+}
+html[data-ui-style="apple"] #videoOut td {
+  border-bottom-color: var(--lg-edge) !important;
+}
+
+/* 询盘风控雷达卡片适配 */
+html[data-ui-style="apple"][data-ui-mode="light"] .dukou-risk-radar {
+  background: rgba(255, 250, 235, 0.82) !important;
+  border: 1px solid rgba(240, 140, 0, 0.30) !important;
+  border-radius: var(--lg-r-m) !important;
+  color: #78350f !important;
+}
+html[data-ui-style="apple"][data-ui-mode="light"] .dukou-risk-radar-head { color: #b45309 !important; }
+html[data-ui-style="apple"][data-ui-mode="light"] .dukou-risk-guardrail { color: #92400e !important; }
+
+/* ---------- 下拉菜单、抽屉（商品 / 仓库）、Toast、Lightbox ---------- */
+html[data-ui-style="apple"] .pf-menu,
+html[data-ui-style="apple"] .pd,
+html[data-ui-style="apple"] .wh,
+html[data-ui-style="apple"] .toast {
+  background: var(--lg-popover-bg) !important;
+  -webkit-backdrop-filter: var(--lg-saturate) !important;
+  backdrop-filter: var(--lg-saturate) !important;
+  border: 1px solid var(--lg-hair) !important;
+  border-radius: var(--lg-r-l) !important;
+  box-shadow: var(--lg-sh-3), inset 0 1px 0 var(--lg-specular) !important;
+  color: var(--lg-ink) !important;
+}
+html[data-ui-style="apple"] .pd:not(.hidden) {
+  animation: lgPanelRise 220ms var(--lg-ease) both !important;
+  clip-path: none !important;
+}
+html[data-ui-style="apple"] .pf-item,
+html[data-ui-style="apple"] .pd-item,
+html[data-ui-style="apple"] .wh-tab {
+  border-radius: 10px !important;
+  color: var(--lg-ink) !important;
+}
+html[data-ui-style="apple"] .pf-item:hover,
+html[data-ui-style="apple"] .pd-item:hover {
+  background: var(--lg-accent-soft) !important;
+}
+html[data-ui-style="apple"] .pf-item.on,
+html[data-ui-style="apple"] .wh-tab.active {
+  background: linear-gradient(180deg, var(--lg-accent-2), var(--lg-accent)) !important;
+  color: #ffffff !important;
+}
+html[data-ui-style="apple"] .pf-item.on .pf-dim {
+  color: rgba(255, 255, 255, 0.85) !important;
+}
+html[data-ui-style="apple"] .wh-mask,
+html[data-ui-style="apple"] .pd-mask {
+  background: rgba(16, 22, 36, 0.22) !important;
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+html[data-ui-style="apple"] #dukouLightbox {
+  background: rgba(12, 16, 28, 0.78) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(140%) !important;
+  backdrop-filter: blur(18px) saturate(140%) !important;
+}
+
+/* ---------- 外观设置按钮与毛玻璃浮层 ---------- */
+#btnAppearanceSettings {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 12px;
+  margin-left: 2px;
+  border-radius: 999px !important;
+  border: 1px solid rgba(128, 128, 128, 0.28);
+  background: rgba(255, 255, 255, 0.42);
+  color: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.13s var(--lg-ease-tap), background 0.18s ease, box-shadow 0.18s ease;
+}
+html[data-ui-style="apple"] #btnAppearanceSettings {
+  background: var(--lg-glass) !important;
+  -webkit-backdrop-filter: var(--lg-saturate-soft) !important;
+  backdrop-filter: var(--lg-saturate-soft) !important;
+  border: 1px solid var(--lg-hair) !important;
+  color: var(--lg-ink) !important;
+  box-shadow: var(--lg-sh-1), inset 0 1px 0 var(--lg-specular) !important;
+}
+html[data-ui-style="apple"] #btnAppearanceSettings:hover {
+  background: var(--lg-btn-bg) !important;
+  transform: translateY(-1px);
+}
+
+#apSettingsPopover {
+  position: fixed;
+  top: 56px;
+  right: 16px;
+  width: 282px;
+  padding: 16px;
+  border-radius: 22px;
+  z-index: 100000;
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.88), rgba(244, 248, 255, 0.76));
+  -webkit-backdrop-filter: saturate(185%) blur(28px);
+  backdrop-filter: saturate(185%) blur(28px);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow: 0 12px 32px rgba(16, 22, 36, 0.14), 0 32px 72px rgba(16, 22, 36, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  color: #10141c;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  transform-origin: top right;
+  opacity: 0;
+  transform: scale(0.95) translateY(-6px);
+  pointer-events: none;
+  will-change: transform, opacity;
+  transition: opacity 180ms var(--lg-ease), transform 220ms var(--lg-ease);
+}
+html[data-ui-mode="dark"] #apSettingsPopover {
+  background: linear-gradient(165deg, rgba(28, 36, 54, 0.90), rgba(18, 24, 38, 0.84));
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  color: #f2f5fb;
+}
+#apSettingsPopover.is-open {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  pointer-events: auto;
+}
+.ap-set-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.ap-set-title {
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.ap-set-close {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px !important;
+  border: none;
+  background: rgba(128, 138, 156, 0.16);
+  color: inherit;
+  cursor: pointer;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ap-set-group {
+  margin-bottom: 12px;
+}
+.ap-set-group:last-child {
+  margin-bottom: 0;
+}
+.ap-set-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  opacity: 0.65;
+  margin-bottom: 6px;
+}
+.ap-seg {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 12px;
+  background: rgba(120, 132, 156, 0.14);
+}
+.ap-seg button {
+  height: 30px;
+  border: none;
+  border-radius: 9px !important;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  opacity: 0.72;
+  transition: background 160ms ease, opacity 160ms ease, transform 110ms var(--lg-ease-tap), box-shadow 160ms ease;
+}
+.ap-seg button.is-active {
+  background: linear-gradient(180deg, #ffffff, #f4f6fb);
+  color: #10141c;
+  opacity: 1;
+  box-shadow: 0 1px 3px rgba(16, 22, 36, 0.12), inset 0 1px 0 #ffffff !important;
+}
+html[data-ui-mode="dark"] .ap-seg button.is-active {
+  background: linear-gradient(180deg, rgba(64, 78, 108, 0.95), rgba(46, 56, 80, 0.90));
+  color: #f2f5fb;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+}
+
+/* ---------- 减弱动态 & 减弱透明度无障碍支持 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui-style="apple"] *,
+  #apSettingsPopover,
+  #lgAmbient {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    transform: none !important;
+  }
+}
+html[data-ui-style="apple"][data-ui-motion="reduced"] *,
+html[data-ui-style="apple"][data-ui-motion="reduced"] #lgAmbient {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+}
+@media (prefers-reduced-transparency: reduce) {
+  html[data-ui-style="apple"] .sheet,
+  html[data-ui-style="apple"] .composer,
+  html[data-ui-style="apple"] .tabs,
+  html[data-ui-style="apple"] .pd,
+  html[data-ui-style="apple"] .wh,
+  html[data-ui-style="apple"] .pf-menu,
+  #apSettingsPopover {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
+
+/* ============================================================================
+   渡口 · CHROMA 主题（Variant — "CHROMA: Systematize the Abstract."）
+   默认主风格：暖雪花石膏纸底 #f4f1eb + 微颗粒纸感 + 1px 炭墨建筑框线 + 赤陶橙遥测点缀
+   ============================================================================ */
+
+html[data-ui-style="chroma"] {
+  --ch-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --ch-font-display: "Space Grotesk", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --ch-font-ui: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --ch-font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+html[data-ui-style="chroma"][data-ui-mode="light"] {
+  color-scheme: light;
+  --ch-bg: #f4f1eb;
+  --ch-sheet: #faf8f4;
+  --ch-card: #ffffff;
+  --ch-subtle: #efeae0;
+  --ch-input: #ffffff;
+  --ch-ink: #111111;
+  --ch-sub: rgba(17, 17, 17, 0.74);
+  --ch-muted: #69645c;
+  --ch-border: rgba(17, 17, 17, 0.16);
+  --ch-border-dash: rgba(17, 17, 17, 0.14);
+  --ch-border-strong: #111111;
+  --ch-orange: #ed5a14;
+  --ch-orange-ink: #d4460b;
+  --ch-orange-soft: rgba(237, 90, 20, 0.12);
+  --ch-green: #235c34;
+  --ch-blue: #1e5fce;
+  --ch-ochre: #d99d21;
+  --ch-cta-bg: #111111;
+  --ch-cta-ink: #ffffff;
+  --ch-tab-bg: #111111;
+  --ch-tab-ink: #ffffff;
+  --ch-user-bg: #111111;
+  --ch-user-ink: #ffffff;
+  --ch-shadow-sheet: 0 24px 48px rgba(0, 0, 0, 0.05);
+  --ch-shadow-pop: 0 22px 48px rgba(17, 17, 17, 0.12);
+}
+
+html[data-ui-style="chroma"][data-ui-mode="dark"] {
+  color-scheme: dark;
+  --ch-bg: #0c0d0f;
+  --ch-sheet: #131519;
+  --ch-card: #1a1d23;
+  --ch-subtle: #17191f;
+  --ch-input: #101216;
+  --ch-ink: #f4f1eb;
+  --ch-sub: rgba(244, 241, 235, 0.76);
+  --ch-muted: #938e84;
+  --ch-border: rgba(244, 241, 235, 0.14);
+  --ch-border-dash: rgba(244, 241, 235, 0.12);
+  --ch-border-strong: #f4f1eb;
+  --ch-orange: #ed5a14;
+  --ch-orange-ink: #ff7a3c;
+  --ch-orange-soft: rgba(237, 90, 20, 0.20);
+  --ch-green: #4ade80;
+  --ch-blue: #60a5fa;
+  --ch-ochre: #facc15;
+  --ch-cta-bg: #ed5a14;
+  --ch-cta-ink: #ffffff;
+  --ch-tab-bg: #f4f1eb;
+  --ch-tab-ink: #111111;
+  --ch-user-bg: #222630;
+  --ch-user-ink: #f4f1eb;
+  --ch-shadow-sheet: 0 26px 56px rgba(0, 0, 0, 0.42);
+  --ch-shadow-pop: 0 26px 56px rgba(0, 0, 0, 0.56);
+}
+
+html[data-ui-style="chroma"] body {
+  background-color: var(--ch-bg) !important;
+  background-image: var(--ch-noise-url, none) !important;
+  color: var(--ch-ink) !important;
+  font-family: var(--ch-font-ui) !important;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- 顶栏：CHROMA 极简工程栏 ---------- */
+html[data-ui-style="chroma"] .topbar {
+  height: 56px !important;
+  flex: 0 0 56px !important;
+  padding: 0 22px !important;
+  background: transparent !important;
+  border-bottom: 1px solid var(--ch-border) !important;
+  box-shadow: none !important;
+  color: var(--ch-ink) !important;
+}
+
+html[data-ui-style="chroma"] .mark,
+html[data-ui-style="chroma"] .brand-mark {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 7px !important;
+  border: none !important;
+  background: transparent !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24) !important;
+}
+
+html[data-ui-style="chroma"] .brand-name {
+  font-family: var(--ch-font-display) !important;
+  font-size: 17px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.03em !important;
+  color: var(--ch-ink) !important;
+}
+
+html[data-ui-style="chroma"] .brand-sub {
+  font-family: var(--ch-font-mono) !important;
+  font-size: 11px !important;
+  letter-spacing: 0.04em;
+  color: var(--ch-muted) !important;
+}
+
+html[data-ui-style="chroma"] .btn-products,
+html[data-ui-style="chroma"] .btn-warehouse,
+html[data-ui-style="chroma"] .btn-theme,
+html[data-ui-style="chroma"] #btnAppearanceSettings,
+html[data-ui-style="chroma"] #btnShowHero {
+  height: 32px !important;
+  padding: 0 13px !important;
+  border-radius: 9999px !important;
+  background: var(--ch-card) !important;
+  border: 1px solid var(--ch-border) !important;
+  color: var(--ch-ink) !important;
+  font-family: var(--ch-font-ui) !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+  transition: transform 120ms var(--ch-ease), border-color 150ms ease, background-color 150ms ease, color 150ms ease !important;
+}
+
+html[data-ui-style="chroma"] .btn-theme {
+  width: 32px !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  html[data-ui-style="chroma"] .btn-products:hover,
+  html[data-ui-style="chroma"] .btn-warehouse:hover,
+  html[data-ui-style="chroma"] .btn-theme:hover,
+  html[data-ui-style="chroma"] #btnAppearanceSettings:hover,
+  html[data-ui-style="chroma"] #btnShowHero:hover {
+    border-color: var(--ch-border-strong) !important;
+    transform: translateY(-1px);
+  }
+}
+
+html[data-ui-style="chroma"] .count {
+  border-radius: 9999px !important;
+  padding: 2px 7px !important;
+  background: var(--ch-orange) !important;
+  color: #ffffff !important;
+  border: none !important;
+  font-family: var(--ch-font-mono) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+}
+
+html[data-ui-style="chroma"] .health {
+  font-family: var(--ch-font-mono) !important;
+  font-size: 11.5px !important;
+  letter-spacing: 0.03em;
+  padding: 5px 12px !important;
+  border-radius: 9999px !important;
+  border: 1px solid var(--ch-border) !important;
+  background: var(--ch-card) !important;
+  color: var(--ch-sub) !important;
+}
+
+html[data-ui-style="chroma"] .health.ok::before,
+html[data-ui-style="chroma"] .health .dot {
+  background: var(--ch-green) !important;
+}
+
+html[data-ui-style="chroma"] .health.is-mock .dot,
+html[data-ui-style="chroma"] .health.bad::before {
+  background: var(--ch-orange) !important;
+}
+
+/* ---------- 主工作区：CHROMA 1px 建筑面板外框 ---------- */
+html[data-ui-style="chroma"] .sheet {
+  margin: 12px 16px 14px !important;
+  background: var(--ch-sheet) !important;
+  border: 1px solid var(--ch-border-strong) !important;
+  border-radius: 24px !important;
+  box-shadow: var(--ch-shadow-sheet) !important;
+  color: var(--ch-ink) !important;
+}
+
+html[data-ui-style="chroma"] .screen-head {
+  padding: 20px 26px 0 !important;
+  align-items: baseline;
+}
+
+html[data-ui-style="chroma"] .screen-head h1 {
+  font-family: var(--ch-font-display) !important;
+  font-size: 24px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.03em !important;
+  color: var(--ch-ink) !important;
+}
+
+html[data-ui-style="chroma"] .meta {
+  font-family: var(--ch-font-mono) !important;
+  font-size: 12px !important;
+  color: var(--ch-muted) !important;
+}
+
+/* ---------- CHROMA 胶囊分段导航 ---------- */
+html[data-ui-style="chroma"] .tabs {
+  display: inline-flex !important;
+  align-self: flex-start;
+  margin: 12px 26px 0 !important;
+  padding: 4px !important;
+  gap: 4px !important;
+  background: var(--ch-subtle) !important;
+  border: 1px solid var(--ch-border) !important;
+  border-radius: 9999px !important;
+}
+
+html[data-ui-style="chroma"] .tabs .tab {
+  padding: 7px 16px !important;
+  margin: 0 !important;
+  border: none !important;
+  border-radius: 9999px !important;
+  background: transparent !important;
+  color: var(--ch-sub) !important;
+  font-family: var(--ch-font-ui) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  transition: background-color 150ms ease, color 150ms ease, transform 120ms var(--ch-ease) !important;
+}
+
+html[data-ui-style="chroma"] .tabs .tab:hover {
+  color: var(--ch-ink) !important;
+}
+
+html[data-ui-style="chroma"] .tabs .tab.active,
+html[data-ui-style="chroma"] .tabs .tab[aria-selected="true"] {
+  background: var(--ch-tab-bg) !important;
+  color: var(--ch-tab-ink) !important;
+}
+
+html[data-ui-style="chroma"] .panel {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 18px 26px 20px !important;
+  color: var(--ch-ink) !important;
+}
+html[data-ui-style="chroma"] .chat {
+  background: transparent !important;
+}
+
+/* 章节标题：CHROMA 状态圆点 + 干净排版 */
+html[data-ui-style="chroma"] .panel h2,
+html[data-ui-style="chroma"] .sub-h,
+html[data-ui-style="chroma"] .msg.ai .bubble > h3,
+html[data-ui-style="chroma"] .pf-group,
+html[data-ui-style="chroma"] .wh-group {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0 !important;
+  margin-left: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  color: var(--ch-ink) !important;
+  font-family: var(--ch-font-display) !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.02em;
+}
+
+html[data-ui-style="chroma"] .panel h2::before,
+html[data-ui-style="chroma"] .sub-h::before,
+html[data-ui-style="chroma"] .msg.ai .bubble > h3::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ch-orange);
+  flex: none;
+}
+
+html[data-ui-style="chroma"] .pf-group,
+html[data-ui-style="chroma"] .wh-group {
+  font-family: var(--ch-font-mono) !important;
+  font-size: 11px !important;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ch-muted) !important;
+  padding: 6px 8px 4px !important;
+}
+
+/* ---------- 初始 4 张快捷卡片：CHROMA 建筑网格卡 ---------- */
+html[data-ui-style="chroma"] .tiles {
+  gap: 12px !important;
+}
+
+html[data-ui-style="chroma"] .tiles .tile {
+  background: var(--ch-card) !important;
+  border: 1px solid var(--ch-border) !important;
+  border-left-width: 1px !important;
+  border-radius: 16px !important;
+  padding: 15px 17px !important;
+  color: var(--ch-ink) !important;
+  box-shadow: none !important;
+  transition: transform 150ms var(--ch-ease), border-color 150ms ease, box-shadow 150ms ease !important;
+}
+
+html[data-ui-style="chroma"] .tiles .tile .tile-t {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ch-ink) !important;
+  font-family: var(--ch-font-display) !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.015em;
+}
+
+html[data-ui-style="chroma"] .tiles .tile .tile-t::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+html[data-ui-style="chroma"] .tiles .tile:nth-child(4n + 1) .tile-t::before { background: var(--ch-orange); }
+html[data-ui-style="chroma"] .tiles .tile:nth-child(4n + 2) .tile-t::before { background: var(--ch-blue); }
+html[data-ui-style="chroma"] .tiles .tile:nth-child(4n + 3) .tile-t::before { background: var(--ch-green); }
+html[data-ui-style="chroma"] .tiles .tile:nth-child(4n + 4) .tile-t::before { background: var(--ch-ochre); }
+
+html[data-ui-style="chroma"] .tiles .tile .tile-d,
+html[data-ui-style="chroma"] .tiles .tile .muted {
+  color: var(--ch-sub) !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  html[data-ui-style="chroma"]:not([data-ui-motion="reduced"]) .tiles .tile:hover {
+    border-color: var(--ch-border-strong) !important;
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(17, 17, 17, 0.06) !important;
+    filter: none !important;
+  }
+}
+
+/* ---------- 对话区、导演确认卡与出图缩略图 ---------- */
+html[data-ui-style="chroma"] .msg .avatar {
+  width: 28px !important;
+  height: 28px !important;
+  flex: 0 0 28px !important;
+  border-radius: 9999px !important;
+  background: var(--ch-subtle) !important;
+  border: 1px solid var(--ch-border) !important;
+  color: var(--ch-ink) !important;
+  font-family: var(--ch-font-display) !important;
+  font-weight: 700 !important;
+}
+
+html[data-ui-style="chroma"] #chat .msg.ai .bubble {
+  background: var(--ch-card) !important;
+  border: 1px solid var(--ch-border) !important;
+  border-radius: 18px 18px 18px 4px !important;
+  padding: 14px 18px !important;
+  color: var(--ch-ink) !important;
+}
+
+html[data-ui-style="chroma"] #chat .msg.user .bubble {
+  background: var(--ch-user-bg) !important;
+  border: 1px solid var(--ch-border-strong) !important;
+  border-radius: 18px 18px 4px 18px !important;
+  padding: 11px 16px !important;
+  color: var(--ch-user-ink) !important;
+}
+
+html[data-ui-style="chroma"] #chat .msg.user .bubble *,
+html[data-ui-style="chroma"] #chat .msg.user .bubble .muted {
+  color: var(--ch-user-ink) !important;
+}
+
+html[data-ui-style="chroma"] .director-card {
+  background: var(--ch-bg) !important;
+  border: 1px solid var(--ch-border-strong) !important;
+  border-radius: 18px !important;
+  padding: 16px 18px !important;
+}
+
+html[data-ui-style="chroma"] .shots img {
+  border-radius: 12px !important;
+  border: 1px solid var(--ch-border) !important;
+}
+
+html[data-ui-style="chroma"] .shots figcaption {
+  font-family: var(--ch-font-mono) !important;
+  color: var(--ch-muted) !important;
+}
+
+html[data-ui-style="chroma"] .msg.ai.fresh .bubble > * {
+  animation: none !important;
+  clip-path: none !important;
+}
+
+html[data-ui-style="chroma"]:not([data-ui-motion="reduced"]) #chat .msg.fresh,
+html[data-ui-style="chroma"]:not([data-ui-motion="reduced"]) .shots figure.drop,
+html[data-ui-style="chroma"]:not([data-ui-motion="reduced"]) .wh-item {
+  animation: lgPanelRise 210ms var(--ch-ease) both !important;
+}
+
+html[data-ui-style="chroma"] .ripple {
+  border-radius: 50% !important;
+}
+
+/* ---------- 底部输入栏与控件 ---------- */
+html[data-ui-style="chroma"] .composer {
+  margin: 0 -26px -20px !important;
+  padding: 13px 26px 15px !important;
+  background: var(--ch-bg) !important;
+  border-top: 1px solid var(--ch-border) !important;
+}
+
+html[data-ui-style="chroma"] .composer-hint,
+html[data-ui-style="chroma"] .muted,
+html[data-ui-style="chroma"] .muted-sm,
+html[data-ui-style="chroma"] .note {
+  color: var(--ch-muted) !important;
+}
+
+html[data-ui-style="chroma"] input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+html[data-ui-style="chroma"] textarea,
+html[data-ui-style="chroma"] select,
+html[data-ui-style="chroma"] .ctl,
+html[data-ui-style="chroma"] #ask,
+html[data-ui-style="chroma"] #imgCount,
+html[data-ui-style="chroma"] #dukouModelSel,
+html[data-ui-style="chroma"] .in.wide {
+  background: var(--ch-input) !important;
+  color: var(--ch-ink) !important;
+  border: 1px solid var(--ch-border) !important;
+  border-radius: 9999px !important;
+  transition: border-color 150ms ease, box-shadow 150ms ease !important;
+}
+
+html[data-ui-style="chroma"] textarea,
+html[data-ui-style="chroma"] #ask,
+html[data-ui-style="chroma"] .in.wide {
+  border-radius: 16px !important;
+}
+
+html[data-ui-style="chroma"] input:focus,
+html[data-ui-style="chroma"] textarea:focus,
+html[data-ui-style="chroma"] select:focus,
+html[data-ui-style="chroma"] #ask:focus {
+  border-color: var(--ch-border-strong) !important;
+  box-shadow: 0 0 0 2px var(--ch-orange-soft) !important;
+  outline: none !important;
+}
+
+html[data-ui-style="chroma"] .btn-attach,
+html[data-ui-style="chroma"] .btn,
+html[data-ui-style="chroma"] .chip,
+html[data-ui-style="chroma"] .upload-pill,
+html[data-ui-style="chroma"] #btnInquiryMode,
+html[data-ui-style="chroma"] #btnSkipPrepare,
+html[data-ui-style="chroma"] .dukou-inq-chip {
+  background: var(--ch-card) !important;
+  color: var(--ch-ink) !important;
+  border: 1px solid var(--ch-border) !important;
+  border-radius: 9999px !important;
+  font-weight: 500 !important;
+  transition: transform 120ms var(--ch-ease), border-color 150ms ease, background-color 150ms ease, color 150ms ease !important;
+}
+
+html[data-ui-style="chroma"] .upload-pill {
+  border-radius: 12px !important;
+}
+
+html[data-ui-style="chroma"] .upload-pill img {
+  border-radius: 8px !important;
+}
+
+html[data-ui-style="chroma"] .btn-attach {
+  border-style: dashed !important;
+  font-weight: 600 !important;
+}
+
+html[data-ui-style="chroma"] .chip.on,
+html[data-ui-style="chroma"] #btnInquiryMode.is-active {
+  background: var(--ch-orange) !important;
+  color: #ffffff !important;
+  border-color: var(--ch-orange) !important;
+}
+
+html[data-ui-style="chroma"] #btnSkipPrepare.is-on {
+  background: rgba(35, 92, 52, 0.14) !important;
+  border-color: var(--ch-green) !important;
+  color: var(--ch-green) !important;
+}
+
+html[data-ui-style="chroma"] .btn-primary,
+html[data-ui-style="chroma"] #btnSend,
+html[data-ui-style="chroma"] .ask-foot .btn.primary {
+  background: var(--ch-cta-bg) !important;
+  color: var(--ch-cta-ink) !important;
+  border: 1px solid var(--ch-cta-bg) !important;
+  border-radius: 9999px !important;
+  padding: 0 20px !important;
+  font-family: var(--ch-font-ui) !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  transition: transform 120ms var(--ch-ease), background-color 150ms ease, border-color 150ms ease, color 150ms ease !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  html[data-ui-style="chroma"] .btn-primary:hover,
+  html[data-ui-style="chroma"] #btnSend:hover {
+    background: var(--ch-orange) !important;
+    border-color: var(--ch-orange) !important;
+    color: #ffffff !important;
+    transform: translateY(-1px);
+  }
+}
+
+html[data-ui-style="chroma"] .btn-danger {
+  background: #c81f38 !important;
+  color: #ffffff !important;
+  border: 1px solid #c81f38 !important;
+  border-radius: 9999px !important;
+}
+
+html[data-ui-style="chroma"] .link {
+  color: var(--ch-orange-ink) !important;
+  font-weight: 500;
+}
+
+html[data-ui-style="chroma"]:not([data-ui-motion="reduced"]) button:active,
+html[data-ui-style="chroma"]:not([data-ui-motion="reduced"]) .tile:active,
+html[data-ui-style="chroma"]:not([data-ui-motion="reduced"]) .chip:active {
+  transform: scale(0.97) !important;
+}
+
+/* ---------- 进度条、账本、视频与接口检视面板 ---------- */
+html[data-ui-style="chroma"] .progress .bar {
+  height: 5px !important;
+  border-radius: 9999px !important;
+  background: var(--ch-border) !important;
+}
+
+html[data-ui-style="chroma"] .progress .bar i {
+  background: var(--ch-orange) !important;
+  border-radius: 9999px !important;
+}
+
+html[data-ui-style="chroma"] .stats {
+  gap: 12px !important;
+  border: none !important;
+  background: transparent !important;
+}
+
+html[data-ui-style="chroma"] .stats .stat {
+  background: var(--ch-card) !important;
+  border: 1px solid var(--ch-border) !important;
+  border-top: 1px solid var(--ch-border) !important;
+  border-radius: 18px !important;
+  padding: 16px 18px !important;
+}
+
+html[data-ui-style="chroma"] .stat-value {
+  font-family: var(--ch-font-display) !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-ui-style="chroma"] .ledger li {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 1px dashed var(--ch-border-dash) !important;
+  border-radius: 0 !important;
+  padding: 10px 4px !important;
+}
+
+html[data-ui-style="chroma"] .providers,
+html[data-ui-style="chroma"] .ep {
+  background: var(--ch-card) !important;
+  border: 1px solid var(--ch-border) !important;
+  border-radius: 16px !important;
+}
+
+html[data-ui-style="chroma"] .ep .m {
+  font-family: var(--ch-font-mono) !important;
+  border-radius: 6px !important;
+}
+
+html[data-ui-style="chroma"] .chip-state {
+  font-family: var(--ch-font-mono) !important;
+  border-radius: 9999px !important;
+  padding: 2px 9px !important;
+}
+
+html[data-ui-style="chroma"] #videoOut .dub-player {
+  border-radius: 16px !important;
+  border: 1px solid var(--ch-border-strong) !important;
+}
+
+html[data-ui-style="chroma"][data-ui-mode="light"] .dukou-risk-radar {
+  background: #fff9f2 !important;
+  border: 1px solid rgba(237, 90, 20, 0.35) !important;
+  border-radius: 16px !important;
+  color: #5c2409 !important;
+}
+html[data-ui-style="chroma"][data-ui-mode="light"] .dukou-risk-radar-head { color: #c23906 !important; }
+html[data-ui-style="chroma"][data-ui-mode="light"] .dukou-risk-guardrail { color: #7c2d12 !important; }
+html[data-ui-style="chroma"] .dukou-inq-tag,
+html[data-ui-style="apple"] .dukou-inq-tag {
+  color: #c23906 !important;
+  background: rgba(237, 90, 20, 0.12) !important;
+  border-color: rgba(237, 90, 20, 0.30) !important;
+  border-radius: 9999px !important;
+}
+html[data-ui-style="chroma"][data-ui-mode="dark"] .dukou-inq-tag,
+html[data-ui-style="apple"][data-ui-mode="dark"] .dukou-inq-tag {
+  color: #ff9c6e !important;
+}
+html[data-ui-style="chroma"] .dukou-inq-sec h4,
+html[data-ui-style="apple"] .dukou-inq-sec h4 {
+  color: inherit !important;
+}
+html[data-ui-style="chroma"] .dukou-inq-reply-box,
+html[data-ui-style="apple"] .dukou-inq-reply-box {
+  background: rgba(128, 128, 128, 0.06) !important;
+  border-color: rgba(128, 128, 128, 0.22) !important;
+  border-radius: 12px !important;
+}
+html[data-ui-style="chroma"] .dukou-inq-reply-head,
+html[data-ui-style="apple"] .dukou-inq-reply-head,
+html[data-ui-style="chroma"] .dukou-inq-reply-box pre,
+html[data-ui-style="apple"] .dukou-inq-reply-box pre {
+  color: inherit !important;
+}
+html[data-ui-style="chroma"] .dukou-inq-copy-btn,
+html[data-ui-style="apple"] .dukou-inq-copy-btn {
+  border-radius: 9999px !important;
+  background: #ed5a14 !important;
+  border-color: #ed5a14 !important;
+  color: #ffffff !important;
+}
+
+/* ---------- 抽屉、下拉菜单与 Toast ---------- */
+html[data-ui-style="chroma"] .pf-menu,
+html[data-ui-style="chroma"] .pd,
+html[data-ui-style="chroma"] .wh,
+html[data-ui-style="chroma"] .toast {
+  background: var(--ch-bg) !important;
+  border: 1px solid var(--ch-border-strong) !important;
+  border-radius: 22px !important;
+  box-shadow: var(--ch-shadow-pop) !important;
+  color: var(--ch-ink) !important;
+}
+
+html[data-ui-style="chroma"] .pd:not(.hidden) {
+  animation: lgPanelRise 200ms var(--ch-ease) both !important;
+  clip-path: none !important;
+}
+
+html[data-ui-style="chroma"] .pf-item,
+html[data-ui-style="chroma"] .pd-item,
+html[data-ui-style="chroma"] .wh-tab {
+  border-radius: 9999px !important;
+  color: var(--ch-ink) !important;
+}
+
+html[data-ui-style="chroma"] .pf-item:hover,
+html[data-ui-style="chroma"] .pd-item:hover {
+  background: var(--ch-subtle) !important;
+}
+
+html[data-ui-style="chroma"] .pf-item.on,
+html[data-ui-style="chroma"] .wh-tab.active {
+  background: var(--ch-tab-bg) !important;
+  color: var(--ch-tab-ink) !important;
+}
+
+html[data-ui-style="chroma"] .pf-item.on .pf-dim {
+  color: var(--ch-tab-ink) !important;
+  opacity: 0.72;
+}
+
+html[data-ui-style="chroma"] .wh-mask,
+html[data-ui-style="chroma"] .pd-mask {
+  background: rgba(17, 17, 17, 0.28) !important;
+}
+
+html[data-ui-style="chroma"] #apSettingsPopover {
+  background: var(--ch-bg);
+  border: 1px solid var(--ch-border-strong);
+  box-shadow: var(--ch-shadow-pop);
+  color: var(--ch-ink);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui-style="chroma"] * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    transform: none !important;
+  }
+}
+
+html[data-ui-style="chroma"][data-ui-motion="reduced"] * {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+}

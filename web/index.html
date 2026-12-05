@@ -4,13 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>渡口 · 出海工作台</title>
+<link rel="icon" type="image/png" href="/brand/favicon.png">
+<link rel="apple-touch-icon" href="/brand/dukou-icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@1,6..72,400&family=Space+Grotesk:wght@500;700&display=swap">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="./apple-theme.css">
+<link rel="stylesheet" href="./chroma-scanner.css">
 </head>
 <body>
 <!-- 外框：只有一条顶栏，不上阴影不上分隔线 -->
 <header class="topbar">
   <div class="brand">
-    <span class="mark" aria-hidden="true">渡</span>
+    <span class="mark" aria-hidden="true"><img src="/brand/dukou-icon-192.png" alt=""></span>
     <span class="brand-name">渡口</span>
     <span class="brand-sub">一人做跨境的工作台</span>
   </div>
@@ -76,12 +83,24 @@
           <option value="marketing">营销图</option>
           <option value="detail">详情页</option>
         </select>
-        <select id="imgCount" class="ctl" aria-label="张数">
+        <select id="imgCount" class="ctl" aria-label="张数或屏数">
           <option value="1">1 张</option>
           <option value="2" selected>2 张</option>
-          <option value="3">3 张</option>
-          <option value="4">4 张</option>
-          <option value="6">6 张</option>
+          <option value="3">3 张/屏</option>
+          <option value="4">4 张/屏</option>
+          <option value="5">5 屏</option>
+          <option value="6">6 张/屏</option>
+          <option value="8">8 屏</option>
+        </select>
+        <select id="stylePreset" class="ctl" aria-label="生图风格">
+          <option value="auto">风格：智能适配</option>
+          <option value="savory_craft">浓香烟火·暗调食欲</option>
+          <option value="crystal_glow">治愈晶透·氛围柔光</option>
+          <option value="cyber_rgb">幻彩霓虹·暗黑电竞</option>
+          <option value="obsidian_gold">黑金机能·工业高定</option>
+          <option value="editorial_frame">白框杂志·清爽图文</option>
+          <option value="fresh_vitality">冰爽水感·鲜活通透</option>
+          <option value="sunlit_desk">暖阳桌面·居家实景</option>
         </select>
         <div class="pf-wrap">
           <button id="btnLang" class="ctl pf-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
@@ -227,5 +246,9 @@
 <!-- 出图前问一句：几张、多大、多清晰。常用项都在，最后一格留给自定义 -->
 <script type="module" src="/app.js"></script>
   <script src="./inquiry-entry.js"></script>
+<script src="./gallery-preview.js"></script>
+<script src="./model-selector.js"></script>
+<script src="./apple-theme.js"></script>
+<script src="./chroma-scanner.js"></script>
 </body>
 </html>

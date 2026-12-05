@@ -69,6 +69,14 @@ async function api(path, { method = 'GET', body, headers } = {}) {
 async function loadProducts(preferId) {
   const { items } = await api('/api/products?limit=50');
   state.products = items;
+  // 清理已不存在商品的本地残留对话缓存
+  try {
+    const validIds = new Set(items.map((p) => `dukou:chat:${p.id}`));
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('dukou:chat:') && !validIds.has(k)) localStorage.removeItem(k);
+    }
+  } catch {}
   const sel = $('#prodSel');
   sel.innerHTML = items.length
     ? `<option value="">选择商品…</option>` +
@@ -621,7 +629,7 @@ function chatReset() {
     const opening = made.length
       ? `<p>「${esc(p.title)}」已就位，基底素材库已锁定复用。</p>
      <p>最近生成的 ${Math.min(made.length, 3)} 张成图在下面，全部 ${made.length} 张在右上角「仓库」里。</p>
-     <p class="muted-sm">同产品下可直接继续点单：出精修图、产品展示图、电商主图、营销海报或 6 屏详情页。</p>`
+     <p class="muted-sm">同产品下可直接继续点单：出精修图、产品展示图、电商主图、营销海报或详情页套图（自选 3–8 屏）；指令不明确时我会先追问再出图。</p>`
       : `<p>${p ? `「${esc(p.title)}」已就位。` : '请先在顶栏选定目标平台与语言，再上传 1 张产品实拍图并输入一句话需求。'}</p>
      <p>收到图片与需求后，我会先做<strong>商业分析与纯文本主视觉定调</strong>，并一次性向你确认补充视角与交付方式，锁定素材库后再精准出图。</p>
      <p class="muted-sm">也可以直接点下面任意快捷指令开始：</p>`;
@@ -630,9 +638,9 @@ function chatReset() {
       'ai',
       `${opening}
        <div class="tiles">
-         <button class="tile" type="button" data-starter="detail" data-fill="帮我做一套完整的6屏详情页图片。核心卖点：">
-           <span class="tile-t">1. 详情页套图（6屏）</span>
-           <span class="tile-d">品牌认知 → 核心卖点 → 产品细节 → 功能展示 → 使用场景 → 购买理由</span>
+         <button class="tile" type="button" data-starter="detail" data-fill="帮我做一套电商详情页套图。核心卖点：">
+           <span class="tile-t">1. 详情页套图（自选3–8屏）</span>
+           <span class="tile-d">自由选择屏数与视觉风格，支持额外嵌入营业执照与食品/质检证书</span>
          </button>
          <button class="tile" type="button" data-starter="main" data-fill="出一张电商主图，突出核心卖点。核心卖点：">
            <span class="tile-t">2. 电商主图</span>
@@ -690,10 +698,16 @@ async function ensureProduct(text, fileName, forceNew = false) {
   const wantsNew = forceNew || NEW_WORDS.test(String(text || ''));
   if (state.current && !wantsNew) return state.current;
 
-  const fallback = String(fileName || '').replace(/\.[^.]+$/, '');
+  const rawFallback = String(fileName || '').replace(/\.[^.]+$/, '').trim();
+  // 绝不让哈希串 / IMG_ / mmexport 这类默认文件名变成商品名
+  const fallback = /^[0-9a-f_-]{10,}$/i.test(rawFallback) ||
+    /^(img|dsc|pxl|wx|mmexport|screenshot|image|photo|file|a_|p_)[0-9a-z_-]*$/i.test(rawFallback) ||
+    (/^[a-z0-9_-]{16,}$/i.test(rawFallback) && /\d{4,}/.test(rawFallback))
+    ? ''
+    : rawFallback;
   const guess = String(text || '').slice(0, 18);
   const looksLikeAction = /^(用|把|做|出|生成|来|给我|帮|按|这|那|我要)/.test(guess.trim());
-  const title = (explicit || (wantsNew || looksLikeAction ? '' : guess) || fallback || '新商品').trim();
+  const title = (explicit || (wantsNew || looksLikeAction ? '' : guess) || fallback || '未命名商品').trim();
   const product = await api('/api/products', {
     method: 'POST',
     body: {
@@ -848,14 +862,104 @@ const DELIVERABLE_OPTIONS = [
   ['display', '产品展示图'],
   ['main', '电商主图'],
   ['marketing', '营销海报'],
-  ['detail', '详情页套图（6屏）'],
+  ['detail', '详情页套图（自选屏数）'],
 ];
+
+const STYLE_OPTIONS = [
+  ['auto', '智能品类适配'],
+  ['savory_craft', '浓香烟火·暗调食欲'],
+  ['crystal_glow', '治愈晶透·氛围柔光'],
+  ['cyber_rgb', '幻彩霓虹·暗黑电竞'],
+  ['obsidian_gold', '黑金机能·工业高定'],
+  ['editorial_frame', '白框杂志·清爽图文'],
+  ['fresh_vitality', '冰爽水感·鲜活通透'],
+  ['sunlit_desk', '暖阳桌面·居家实景'],
+];
+
+const NORMAL_COUNT_OPTIONS = [
+  ['1', '1 张'],
+  ['2', '2 张'],
+  ['3', '3 张'],
+  ['4', '4 张'],
+];
+
+const DETAIL_COUNT_OPTIONS = [
+  ['3', '3 屏（精简转化）'],
+  ['4', '4 屏（标准核心）'],
+  ['5', '5 屏（含背书）'],
+  ['6', '6 屏（完整旗舰）'],
+  ['8', '8 屏（深度长图）'],
+];
+
+function parseAskedDetailCount(text) {
+  const s = String(text || '');
+  const m = s.match(/([2-8])\s*[屏页段张]/);
+  if (m) return Number(m[1]);
+  const mapCn = { 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8 };
+  const mc = s.match(/([二两三四五六七八])\s*[屏页段张]/);
+  if (mc && mapCn[mc[1]]) return mapCn[mc[1]];
+  return null;
+}
+
+function parseAskedNormalCount(text) {
+  const s = String(text || '');
+  const m = s.match(/([1-6])\s*张/);
+  if (m) return Number(m[1]);
+  const mapCn = { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6 };
+  const mc = s.match(/([一二两三四五六])\s*张/);
+  if (mc && mapCn[mc[1]]) return mapCn[mc[1]];
+  return null;
+}
+
+function inferStyleFromText(text) {
+  const s = String(text || '');
+  if (/烟火|暗调食欲|卤味|浓香|热气/.test(s)) return 'savory_craft';
+  if (/晶透|治愈|夜灯|光斑|散景|晶石/.test(s)) return 'crystal_glow';
+  if (/霓虹|电竞|幻彩|rgb|赛博/i.test(s)) return 'cyber_rgb';
+  if (/黑金|机能|工业|暗黑金属/.test(s)) return 'obsidian_gold';
+  if (/白框|白底杂志|留白杂志|图文分栏/.test(s)) return 'editorial_frame';
+  if (/冰爽|冰块|水珠|水感|鲜果/.test(s)) return 'fresh_vitality';
+  if (/暖阳|窗光|桌面实景|居家/.test(s)) return 'sunlit_desk';
+  return '';
+}
+
+/** 检查用户单轮发出的消息有哪些关键维度不够明确 */
+function inspectTurnAmbiguity(text, detectedMode) {
+  const s = String(text || '').trim();
+  const missing = [];
+  const hasExplicitMode = /精修|修图|去背景|去杂物|展示图|产品展示|场景图|氛围图|详情页|详情长图|详情图|[二两三四五六七八2-8][段屏页]|六段|六屏|套图|海报|poster|宣传图|活动图|样机|营销图|主图|首图|listing/i.test(s);
+  if (!hasExplicitMode) missing.push('交付图类（主图/展示图/海报/详情页）');
+
+  const styleInText = inferStyleFromText(s);
+  const hasExplicitStyle = Boolean(styleInText) || /风格|白底|极简|棚拍|暗调|亮调|复古|中式/.test(s);
+  const barStyle = $('#stylePreset')?.value || 'auto';
+  if (!hasExplicitStyle && barStyle === 'auto') missing.push('视觉风格');
+
+  const hasExplicitCount = detectedMode === 'detail'
+    ? Boolean(parseAskedDetailCount(s))
+    : Boolean(parseAskedNormalCount(s));
+  if (!hasExplicitCount) missing.push(detectedMode === 'detail' ? '详情页屏数' : '生成张数');
+
+  // 剥离固定快捷词前缀与空置的「核心卖点：」后，检查是否真的写了本轮卖点或标题要求
+  const stripped = s
+    .replace(/帮我做一套电商详情页套图[。，,\s]*/g, '')
+    .replace(/出一张(电商主图|产品展示图|营销海报)[^。]*[。，,\s]*/g, '')
+    .replace(/核心卖点\s*[:：]\s*$/g, '')
+    .replace(/^(做|出|来|生成|帮我|给我|再来|重新|换个)[一张套几个两三四五六2-8]*[产品商品电商]*(精修图|展示图|主图|营销海报|营销图|海报|详情页|套图|图片|图)[。，,\s]*/g, '')
+    .trim();
+  if (stripped.length < 3) missing.push('本轮主打卖点或标题文案');
+
+  if (detectedMode === 'detail') {
+    missing.push('是否额外添加营业执照/资质证书');
+  }
+  return { missing, styleInText };
+}
 
 function detectDeliverableMode(text) {
   const s = String(text || '');
   if (/精修|修图|白底图|去背景|去杂物/.test(s)) return 'refine';
   if (/展示图|产品展示|场景图|氛围图/.test(s)) return 'display';
-  if (/详情页|详情长图|详情图|六段|六屏|整页详情|套图/.test(s)) return 'detail';
+  if (/详情页|详情长图|详情图|[二两三四五六七八2-8][段屏页].*详情|六段|六屏|整页详情|套图/.test(s)) return 'detail';
   if (/海报|poster|宣传图|活动图|样机/.test(s)) return 'marketing';
   if (/主图|首图|listing/.test(s)) return 'main';
   const sel = $('#template')?.value;
@@ -874,6 +978,66 @@ const ANGLES = [
   ['detail_macro', '细节特写'],
 ];
 
+/** 详情页专属参数题：优先用阶段一模型返回的 specQuestions，否则按品类本地匹配 */
+function getDetailSpecQuestions(analysis) {
+  const fromModel = Array.isArray(analysis?.specQuestions) ? analysis.specQuestions.filter((q) => q && q.label) : [];
+  if (fromModel.length) {
+    return fromModel.slice(0, 4).map((q) => ({
+      key: q.key || q.label,
+      label: String(q.label),
+      placeholder: String(q.placeholder || '选填，不填可跳过'),
+    }));
+  }
+  const hay = [analysis?.categoryName, analysis?.category, analysis?.title].filter(Boolean).join(' ').toLowerCase();
+  const has = (re) => re.test(hay);
+  if (has(/香薰|蜡烛|扩香|香水|aroma|candle|diffuser|perfume/)) {
+    return [
+      { key: 'ingredients', label: '成分', placeholder: '如：天然植物精油 / 大豆蜡' },
+      { key: 'size', label: '产品尺寸/净含量', placeholder: '如：200g / 直径 8cm' },
+      { key: 'vessel', label: '容器材质', placeholder: '如：晶石 / 玻璃 / 原木底座' },
+      { key: 'scent', label: '香味选择', placeholder: '如：英国梨与小苍兰 / 海盐鼠尾草' },
+    ];
+  }
+  if (has(/耳机|数码|3c|电器|electronics|headphone|earbud|charger|camera/)) {
+    return [
+      { key: 'chip', label: '核心配置/芯片/蓝牙版本', placeholder: '如：蓝牙 5.4 / 双麦克风 ANC' },
+      { key: 'battery', label: '续航与充电参数', placeholder: '如：40 小时续航 / 10 分钟快充听 5 小时' },
+      { key: 'size', label: '尺寸与重量', placeholder: '如：236g' },
+      { key: 'material', label: '外壳材质与防护等级', placeholder: '如：蛋白皮 + IPX4' },
+    ];
+  }
+  if (has(/美妆|护肤|个护|beauty|skincare|cosmetic/)) {
+    return [
+      { key: 'ingredients', label: '核心成分与功效', placeholder: '如：5% 烟酰胺 / 提亮' },
+      { key: 'size', label: '净含量/规格', placeholder: '如：30ml' },
+      { key: 'skin', label: '适用肤质/人群', placeholder: '如：干性 / 敏感肌可用' },
+      { key: 'pack', label: '包装材质与产地', placeholder: '如：玻璃瓶 / 日本' },
+    ];
+  }
+  if (has(/食品|茶|饮品|food|tea|coffee|snack/)) {
+    return [
+      { key: 'ingredients', label: '配料与核心成分', placeholder: '如：100% 高山茶叶' },
+      { key: 'size', label: '净含量/规格', placeholder: '如：250g / 20 包' },
+      { key: 'flavor', label: '风味/口味选项', placeholder: '如：原味 / 桂花' },
+      { key: 'shelf', label: '保质期与储存方式', placeholder: '如：18 个月 / 阴凉干燥' },
+    ];
+  }
+  if (has(/服饰|箱包|家居|apparel|bag|home|furniture|textile/)) {
+    return [
+      { key: 'fabric', label: '面料/材质成分', placeholder: '如：100% 全棉 / 实木' },
+      { key: 'size', label: '尺寸/尺码规格', placeholder: '如：长 120 × 宽 60 × 高 75cm' },
+      { key: 'craft', label: '核心工艺细节', placeholder: '如：手工打磨 / 榫卯' },
+      { key: 'care', label: '适用场景与洗护说明', placeholder: '如：客厅 / 干布擦拭' },
+    ];
+  }
+  return [
+    { key: 'spec', label: '核心参数/规格', placeholder: '如：尺寸、功率、容量' },
+    { key: 'size', label: '产品尺寸/重量', placeholder: '如：20 × 12 × 8cm / 380g' },
+    { key: 'material', label: '主体材质与工艺', placeholder: '如：实木 + 金属' },
+    { key: 'options', label: '款式/颜色/风味选项', placeholder: '如：原木色 / 胡桃色' },
+  ];
+}
+
 function askDirectorBrief({ title, thumb, analysis, spec, initialMode }) {
   const inner = $('#chat .chat-inner');
   // 收起旧的未完成确认卡，避免重复叠卡片
@@ -883,12 +1047,23 @@ function askDirectorBrief({ title, thumb, analysis, spec, initialMode }) {
 
   const pal = spec?.palette || {};
   const needModelDefault = ['apparel', 'beauty', 'home', 'sport', 'jewel'].includes(analysis?.category);
+  // 品名预填：绝不显示「未命名商品」或哈希串，退化到阶段一分析的品类名
+  const rawTitle = String(title || '').trim();
+  const titleUsable =
+    rawTitle &&
+    !/^(未命名商品|未命名|新商品|商品|untitled|new product|unnamed)$/i.test(rawTitle) &&
+    !/^[0-9a-f_-]{10,}$/i.test(rawTitle);
+  const defaultProductName = titleUsable ? rawTitle : String(analysis?.categoryName || '');
+  const initialStyle = $('#stylePreset')?.value || 'auto';
+  const barCntInit = Number($('#imgCount')?.value);
   const st = {
     mode: initialMode || 'main',
     angles: [],
     model: needModelDefault ? 'yes' : 'no',
     quality: '1k',
     extraUploads: 0,
+    stylePreset: initialStyle,
+    detailCount: String(barCntInit >= 3 && barCntInit <= 8 ? barCntInit : 6),
   };
 
   const el = say(inner, 'ai', `
@@ -908,10 +1083,60 @@ function askDirectorBrief({ title, thumb, analysis, spec, initialMode }) {
       </div>
 
       <div class="opt">
+        <div class="opt-label">0. 品牌与品名<span class="opt-hint">用于海报主标题与品牌栏位，留空则按画面自动提炼</span></div>
+        <div class="opt-row" style="flex-wrap:wrap;gap:8px;">
+          <input class="in" id="briefBrand" style="flex:0 0 190px" placeholder="品牌名称（选填）如 HUAWEI / 初窦">
+          <input class="in" id="briefProductName" style="flex:1 1 240px" value="${esc(defaultProductName)}" placeholder="产品名称（建议填）如 无线降噪蓝牙耳机">
+        </div>
+        <div class="opt-row" style="margin-top:8px;align-items:center;gap:10px;">
+          <label class="chip" style="cursor:pointer;border-style:dashed;">
+            + 上传品牌 Logo（选填）
+            <input type="file" id="briefLogoFile" accept="image/*" style="display:none;">
+          </label>
+          <span class="opt-hint" id="briefLogoHint">Logo 只排在角落/品牌栏，不贴在产品上</span>
+          <img id="briefLogoPreview" class="thumb" alt="" style="display:none;width:44px;height:44px;object-fit:contain;">
+        </div>
+      </div>
+
+      <div class="opt">
         <div class="opt-label">1. 确认本次交付物<span class="opt-hint">精修与视角将作为基底素材锁死复用</span></div>
         <div class="opt-row" data-k="mode">
           ${DELIVERABLE_OPTIONS.map(([v, t]) => `<button type="button" class="chip${st.mode === v ? ' on' : ''}" data-v="${v}">${t}</button>`).join('')}
         </div>
+      </div>
+
+      <div class="opt">
+        <div class="opt-label">1.5 选择全平台通用视觉风格<span class="opt-hint">Amazon / Shopee / TikTok / 独立站 / 淘宝等全平台通用</span></div>
+        <div class="opt-row" data-k="stylePreset">
+          ${STYLE_OPTIONS.map(([v, t]) => `<button type="button" class="chip${st.stylePreset === v ? ' on' : ''}" data-v="${v}">${t}</button>`).join('')}
+        </div>
+      </div>
+
+      <div class="opt" id="briefDetailBlock" style="${st.mode === 'detail' ? '' : 'display:none;'}">
+        <div class="opt-label">1.8 详情页屏数 & 营业执照/资质证书（选详情页专属）<span class="opt-hint">可自选屏数，并额外嵌入执照或质检证书</span></div>
+        <div class="opt-row" data-k="detailCount" style="margin-bottom:8px;">
+          ${DETAIL_COUNT_OPTIONS.map(([v, t]) => `<button type="button" class="chip${st.detailCount === v ? ' on' : ''}" data-v="${v}">${t}</button>`).join('')}
+        </div>
+        <div id="briefSpecRows">
+          ${getDetailSpecQuestions(analysis)
+            .map(
+              (q) => `<div class="opt-row" style="margin-bottom:6px;">
+                <input class="in" data-spec-key="${esc(q.key)}" data-spec-label="${esc(q.label)}" style="flex:1 1 100%" placeholder="${esc(q.label)}：${esc(q.placeholder)}">
+              </div>`
+            )
+            .join('')}
+        </div>
+        <div class="opt-row" style="margin-top:6px;">
+          <input class="in" id="briefCertNote" style="flex:1 1 100%" placeholder="营业执照 / 食品经营许可证 / 质检认证说明（选填）如：SC食品生产许可、HACCP认证">
+        </div>
+        <div class="opt-row" style="margin-top:8px;align-items:center;gap:10px;">
+          <label class="chip" style="cursor:pointer;border-style:dashed;">
+            + 额外上传营业执照 / 证书图（最多 3 张）
+            <input type="file" id="briefCertFiles" accept="image/*" multiple style="display:none;">
+          </label>
+          <span class="opt-hint" id="briefCertHint">上传后将端正嵌入「资质与品质背书屏」白色卡槽内；不传绝不伪造</span>
+        </div>
+        <div id="briefCertThumbs" style="display:flex;gap:6px;margin-top:6px;"></div>
       </div>
 
       <div class="opt">
@@ -951,6 +1176,74 @@ function askDirectorBrief({ title, thumb, analysis, spec, initialMode }) {
   const sellingInput = el.querySelector('#briefSelling');
   const extraInput = el.querySelector('#extraAngleFiles');
   const extraHint = el.querySelector('#extraAngleHint');
+  const brandInput = el.querySelector('#briefBrand');
+  const productNameInput = el.querySelector('#briefProductName');
+  const logoInput = el.querySelector('#briefLogoFile');
+  const logoHint = el.querySelector('#briefLogoHint');
+  const logoPreview = el.querySelector('#briefLogoPreview');
+  const brandLogo = { assetId: '', url: '' };
+
+  logoInput?.addEventListener('change', async (ev) => {
+    const f = (ev.target.files || [])[0];
+    if (!f) return;
+    logoHint.textContent = '正在上传 Logo…';
+    try {
+      const a = await uploadFile(f, { kind: 'brand_logo' });
+      brandLogo.assetId = a?.id || a?.asset?.id || '';
+      brandLogo.url = a?.url || a?.asset?.url || '';
+      if (brandLogo.url && logoPreview) {
+        logoPreview.src = brandLogo.url;
+        logoPreview.style.display = 'block';
+      }
+      logoHint.textContent = brandLogo.assetId ? 'Logo 已就绪，将排在角落/品牌栏' : 'Logo 上传返回异常，可先不传';
+    } catch (err) {
+      logoHint.textContent = `Logo 上传失败：${err.message}`;
+    }
+    ev.target.value = '';
+  });
+
+  const briefDetailBlock = el.querySelector('#briefDetailBlock');
+  const certNoteInput = el.querySelector('#briefCertNote');
+  const certFileInput = el.querySelector('#briefCertFiles');
+  const certHint = el.querySelector('#briefCertHint');
+  const certThumbs = el.querySelector('#briefCertThumbs');
+  const certAssetIds = [];
+
+  certFileInput?.addEventListener('change', async (ev) => {
+    const files = [...(ev.target.files || [])].slice(0, Math.max(0, 3 - certAssetIds.length));
+    ev.target.value = '';
+    if (!files.length) return;
+    certHint.textContent = '正在上传营业执照 / 认证材料…';
+    try {
+      for (const f of files) {
+        if (certAssetIds.length >= 3) break;
+        const a = await uploadFile(f, { kind: 'cert' });
+        const id = a?.id || a?.asset?.id || '';
+        const url = a?.url || a?.asset?.url || '';
+        if (!id) continue;
+        certAssetIds.push(id);
+        if (url && certThumbs) {
+          const box = document.createElement('span');
+          box.style.cssText = 'position:relative;display:inline-block;';
+          box.innerHTML = `<img src="${url}" class="thumb" style="width:44px;height:44px;object-fit:cover;"><button type="button" data-cert-rm="${id}" style="position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:999px;border:none;background:#111;color:#fff;font-size:11px;cursor:pointer;">×</button>`;
+          certThumbs.appendChild(box);
+        }
+      }
+      certHint.textContent = certAssetIds.length ? `已添加 ${certAssetIds.length} 张营业执照/证书（将嵌入资质背书屏）` : '未上传执照/证书';
+    } catch (err) {
+      certHint.textContent = `执照/证书上传失败：${err.message}`;
+    }
+  });
+
+  certThumbs?.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-cert-rm]');
+    if (!btn) return;
+    const id = btn.dataset.certRm;
+    const idx = certAssetIds.indexOf(id);
+    if (idx >= 0) certAssetIds.splice(idx, 1);
+    btn.closest('span')?.remove();
+    certHint.textContent = certAssetIds.length ? `已上传 ${certAssetIds.length} 张认证材料（只用于第 5 屏背书）` : '未上传认证材料';
+  });
 
   extraInput?.addEventListener('change', async (ev) => {
     const files = [...(ev.target.files || [])].slice(0, 6);
@@ -972,7 +1265,7 @@ function askDirectorBrief({ title, thumb, analysis, spec, initialMode }) {
 
   return new Promise((resolve) => {
     let done = false;
-    const finish = (ok) => {
+    const finish = async (ok) => {
       if (done) return;
       done = true;
       if (!ok) {
@@ -985,19 +1278,64 @@ function askDirectorBrief({ title, thumb, analysis, spec, initialMode }) {
         .map((s) => s.trim())
         .filter(Boolean)
         .slice(0, 3);
+      const brandName = String(brandInput?.value || '').trim().slice(0, 30);
+      const productName = String(productNameInput?.value || '').trim().slice(0, 40);
+      const detailSpecs = [...el.querySelectorAll('[data-spec-key]')]
+        .map((inp) => ({ label: inp.dataset.specLabel || '', value: String(inp.value || '').trim() }))
+        .filter((d) => d.label && d.value)
+        .slice(0, 6);
+      const certNote = String(certNoteInput?.value || '').trim().slice(0, 120);
+      const chosenDetailCount = Math.max(2, Math.min(8, Number(st.detailCount) || 6));
+      if ($('#stylePreset')) $('#stylePreset').value = st.stylePreset || 'auto';
       const brief = {
         angles: st.angles,
         usage: st.mode,
         model: st.model,
+        stylePreset: st.stylePreset || 'auto',
         selling: sellingList.join('、'),
         sellingPoints: sellingList,
         extraUploads: st.extraUploads,
+        brandName,
+        productName,
+        logoAssetId: brandLogo.assetId || '',
         askedAt: new Date().toISOString(),
+        ...(st.mode === 'detail'
+          ? {
+              detailCount: chosenDetailCount,
+              detailSpecs,
+              certNote,
+              certAssetIds: [...certAssetIds],
+              detailSpecsAskedAt: Date.now(),
+            }
+          : {}),
       };
+      // 品名/品牌/风格/详情页配置统一落库
+      const needPatch = true;
+      if (state.current && needPatch) {
+        try {
+          const newTitle = [brandName, productName].filter(Boolean).join(' ').slice(0, 40);
+          const body = { brief };
+          if (newTitle) body.title = newTitle;
+          await api(`/api/products/${state.current.id}`, { method: 'PATCH', body });
+          state.current = await api(`/api/products/${state.current.id}`);
+          if (newTitle) {
+            const opt = $('#prodSel')?.querySelector(`option[value="${state.current.id}"]`);
+            if (opt) opt.textContent = state.current.title;
+            if ($('#hTitle')) $('#hTitle').textContent = state.current.title;
+          }
+        } catch { /* 落库失败不阻塞出图 */ }
+      }
       const modeName = DELIVERABLE_OPTIONS.find((x) => x[0] === st.mode)?.[1] || st.mode;
-      bubble.innerHTML = `<p class="ask-done">已确认：交付【${esc(modeName)}】 · 模特【${st.model === 'yes' ? '需要' : '不用'}】${st.extraUploads ? ` · 已补充 ${st.extraUploads} 张实拍视角` : ''}。正在锁定基底素材并制作…</p>`;
+      bubble.innerHTML = `<p class="ask-done">已确认：交付【${esc(modeName)}】 · 模特【${st.model === 'yes' ? '需要' : '不用'}】${st.extraUploads ? ` · 已补充 ${st.extraUploads} 张实拍视角` : ''}${brandName ? ` · 品牌【${esc(brandName)}】` : ''}${brief.logoAssetId ? ' · 含品牌 Logo' : ''}。正在锁定基底素材并制作…</p>`;
       patchHistory(bubble.innerHTML);
-      resolve({ mode: st.mode, brief, sellingPoints: sellingList, needModel: st.model === 'yes' });
+      resolve({
+        mode: st.mode,
+        brief,
+        sellingPoints: sellingList,
+        needModel: st.model === 'yes',
+        detailCount: chosenDetailCount,
+        stylePreset: st.stylePreset || 'auto',
+      });
     };
 
     el.addEventListener('click', (ev) => {
@@ -1010,6 +1348,9 @@ function askDirectorBrief({ title, thumb, analysis, spec, initialMode }) {
         } else {
           el.querySelectorAll(`.opt-row[data-k="${k}"] .chip`).forEach((c) => c.classList.toggle('on', c === chip));
           st[k] = chip.dataset.v;
+          if (k === 'mode' && briefDetailBlock) {
+            briefDetailBlock.style.display = st.mode === 'detail' ? '' : 'none';
+          }
         }
         return;
       }
@@ -1049,6 +1390,10 @@ async function runStageOneAnalyze(askText) {
 /** 阶段二第一步：建立并持久化锁定「精修底图 + 一致性视角」双素材库 */
 async function runPrepare(brief, opts = {}) {
   if (!state.current) return null;
+  // ⚡ 省图直出：跳过新品 2 张基底精修，直接用上传原图生图（底栏开关控制）
+  if (window.__dukouCostSaver?.skipPrepare) {
+    return { skipped: true, assets: [] };
+  }
   const inner = $('#chat .chat-inner');
   const pid = state.current.id;
   const silent = !!opts.silent;
@@ -1074,6 +1419,8 @@ async function runPrepare(brief, opts = {}) {
           platform: state.platform,
           brief: brief || {},
           realAngles: brief?.angles || [],
+          assetId: state.lastUpload,
+          assetIds: (state.uploads || []).map((u) => u.id),
         },
       },
     });
@@ -1125,6 +1472,8 @@ async function doImage(askText, opts = {}) {
   const quality = opts.quality || '1k';
   const needModel = Boolean(opts.needModel ?? (state.current?.brief?.model === 'yes'));
 
+  const stylePreset = opts.stylePreset || $('#stylePreset')?.value || state.current?.brief?.stylePreset || 'auto';
+
   const box = progressBubble(`正在生成【${tplLabel(tpl)}】（严格锁定精修底图与主视觉规范）…`);
   try {
     const { jobId } = await api('/api/jobs', {
@@ -1134,6 +1483,7 @@ async function doImage(askText, opts = {}) {
         productId: state.current.id,
         params: {
           assetId: state.lastUpload,
+          assetIds: (state.uploads || []).map((u) => u.id),
           platform: platformId,
           template: tpl,
           lang,
@@ -1142,6 +1492,7 @@ async function doImage(askText, opts = {}) {
           height,
           quality,
           needModel,
+          stylePreset,
           prompt: text || undefined,
         },
       },
@@ -1193,7 +1544,7 @@ async function doClip(askText) {
   await ensureProduct(text, state.lastUploadName);
   const inner = $('#chat .chat-inner');
   const seconds = /10\s*秒|十\s*秒/.test(text) ? 10 : 5;
-  const thumb = state.lastUploadPreview ? `<img class="thumb" src="${state.lastUploadPreview}" alt="">` : '';
+  const thumb = uploadThumbsHtml();
   say(
     inner,
     'user',
@@ -1322,7 +1673,158 @@ async function doGeo(askText) {
   }
 }
 
-/* ---------------- 详情页套图（完整 6 屏：品牌认知→核心卖点→产品细节→功能展示→使用场景→购买理由） ---------------- */
+/* ---------------- 详情页套图（自选 3–8 屏 + 每次选详情页时询问是否额外添加营业执照/证书 + 风格选择） ---------------- */
+
+function askDetailAddonCard({ initialCount = 6, initialStyle = 'auto', existingCertIds = [], existingCertNote = '' } = {}) {
+  const inner = $('#chat .chat-inner');
+  const certIds = [...existingCertIds];
+  const st = {
+    count: String(initialCount || 6),
+    stylePreset: initialStyle || $('#stylePreset')?.value || 'auto',
+  };
+  const allAssets = state.current?.assets || [];
+  const existingThumbsHtml = certIds
+    .map((id) => {
+      const a = allAssets.find((x) => x.id === id && !x.deletedAt);
+      return a?.url
+        ? `<span data-cert-wrap="${esc(id)}" style="position:relative;display:inline-block;"><img src="${a.url}" class="thumb" style="width:44px;height:44px;object-fit:cover;"><button type="button" data-cert-rm="${esc(id)}" style="position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:999px;border:none;background:#111;color:#fff;font-size:11px;cursor:pointer;">×</button></span>`
+        : '';
+    })
+    .join('');
+
+  const el = say(
+    inner,
+    'ai',
+    `<div class="director-card">
+      <p class="ask-q">准备生成详情页套图 —— 请确认本次屏数，以及是否额外嵌入营业执照 / 食品或质检证书：</p>
+
+      <div class="opt">
+        <div class="opt-label">1. 选择详情页屏数<span class="opt-hint">不再固定 6 屏，按需选择</span></div>
+        <div class="opt-row" data-k="count">
+          ${DETAIL_COUNT_OPTIONS.map(([v, t]) => `<button type="button" class="chip${st.count === v ? ' on' : ''}" data-v="${v}">${t}</button>`).join('')}
+        </div>
+      </div>
+
+      <div class="opt">
+        <div class="opt-label">2. 选择全平台通用视觉风格<span class="opt-hint">Amazon / Shopee / TikTok / 独立站 / 淘宝等全平台通用</span></div>
+        <div class="opt-row" data-k="stylePreset">
+          ${STYLE_OPTIONS.map(([v, t]) => `<button type="button" class="chip${st.stylePreset === v ? ' on' : ''}" data-v="${v}">${t}</button>`).join('')}
+        </div>
+      </div>
+
+      <div class="opt">
+        <div class="opt-label">3. 额外添加营业执照 / 食品许可证 / 质检证书（选填）<span class="opt-hint">上传后将端正排入「资质与品质背书屏」白色卡片内</span></div>
+        <div class="opt-row" style="margin-bottom:6px;">
+          <input class="in" id="addonCertNote" value="${esc(existingCertNote)}" style="flex:1 1 100%" placeholder="资质文字说明（选填）如：营业执照已核验、SC食品生产许可、质检合格">
+        </div>
+        <div class="opt-row" style="align-items:center;gap:10px;">
+          <label class="chip" style="cursor:pointer;border-style:dashed;">
+            + 上传营业执照 / 证书图片（最多 3 张）
+            <input type="file" id="addonCertFiles" accept="image/*" multiple style="display:none;">
+          </label>
+          <span class="opt-hint" id="addonCertHint">${certIds.length ? `当前已附 ${certIds.length} 张执照/证书` : '可跳过；不上传时绝不伪造假红章'}</span>
+        </div>
+        <div id="addonCertThumbs" style="display:flex;gap:6px;margin-top:6px;">${existingThumbsHtml}</div>
+      </div>
+
+      <div class="ask-foot" style="gap:8px;flex-wrap:wrap;">
+        <button type="button" class="link" data-act="cancel">取消</button>
+        <button type="button" class="chip" data-act="skipCert">不加证书，直接生成</button>
+        <button type="button" class="btn-primary" data-act="go">确认并开始生成</button>
+      </div>
+    </div>`,
+    { persist: false }
+  );
+
+  const bubble = el.querySelector('.bubble');
+  const fileIn = el.querySelector('#addonCertFiles');
+  const noteIn = el.querySelector('#addonCertNote');
+  const hintEl = el.querySelector('#addonCertHint');
+  const thumbsEl = el.querySelector('#addonCertThumbs');
+
+  fileIn?.addEventListener('change', async (ev) => {
+    const files = [...(ev.target.files || [])].slice(0, Math.max(0, 3 - certIds.length));
+    ev.target.value = '';
+    if (!files.length) return;
+    hintEl.textContent = '正在上传营业执照 / 证书…';
+    try {
+      for (const f of files) {
+        if (certIds.length >= 3) break;
+        const a = await uploadFile(f, { kind: 'cert' });
+        const id = a?.id || a?.asset?.id || '';
+        const url = a?.url || a?.asset?.url || '';
+        if (!id) continue;
+        certIds.push(id);
+        if (url && thumbsEl) {
+          const box = document.createElement('span');
+          box.style.cssText = 'position:relative;display:inline-block;';
+          box.innerHTML = `<img src="${url}" class="thumb" style="width:44px;height:44px;object-fit:cover;"><button type="button" data-cert-rm="${id}" style="position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:999px;border:none;background:#111;color:#fff;font-size:11px;cursor:pointer;">×</button>`;
+          thumbsEl.appendChild(box);
+        }
+      }
+      hintEl.textContent = certIds.length ? `已就绪 ${certIds.length} 张营业执照/证书（将嵌入资质背书屏）` : '未上传执照/证书';
+    } catch (err) {
+      hintEl.textContent = `上传失败：${err.message}`;
+    }
+  });
+
+  thumbsEl?.addEventListener('click', (ev) => {
+    const rm = ev.target.closest('[data-cert-rm]');
+    if (!rm) return;
+    const idx = certIds.indexOf(rm.dataset.certRm);
+    if (idx >= 0) certIds.splice(idx, 1);
+    rm.closest('span')?.remove();
+    hintEl.textContent = certIds.length ? `当前已附 ${certIds.length} 张执照/证书` : '未附执照/证书';
+  });
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = async (mode) => {
+      if (settled) return;
+      settled = true;
+      if (mode === 'cancel') {
+        el.remove();
+        resolve(null);
+        return;
+      }
+      const finalCount = Math.max(2, Math.min(8, Number(st.count) || 6));
+      const finalStyle = st.stylePreset || 'auto';
+      if ($('#stylePreset')) $('#stylePreset').value = finalStyle;
+      const finalCertIds = mode === 'skipCert' ? [] : [...certIds];
+      const finalCertNote = mode === 'skipCert' ? '' : String(noteIn?.value || '').trim().slice(0, 120);
+      if (state.current) {
+        try {
+          const nextBrief = {
+            ...(state.current.brief || {}),
+            detailCount: finalCount,
+            stylePreset: finalStyle,
+            certAssetIds: finalCertIds,
+            certNote: finalCertNote,
+          };
+          await api(`/api/products/${state.current.id}`, { method: 'PATCH', body: { brief: nextBrief } });
+          state.current = await api(`/api/products/${state.current.id}`);
+        } catch { /* ignore */ }
+      }
+      const styleName = STYLE_OPTIONS.find((x) => x[0] === finalStyle)?.[1] || finalStyle;
+      bubble.innerHTML = `<p class="ask-done">已确认详情页配置：共 <b>${finalCount} 屏</b> · 风格【${esc(styleName)}】${finalCertIds.length ? ` · 已嵌入 ${finalCertIds.length} 张营业执照/证书` : finalCertNote ? ` · 资质说明【${esc(finalCertNote)}】` : ' · 不嵌证书'}。</p>`;
+      resolve({ count: finalCount, stylePreset: finalStyle, certAssetIds: finalCertIds, certNote: finalCertNote });
+    };
+
+    el.addEventListener('click', (ev) => {
+      const chip = ev.target.closest('.chip[data-v]');
+      if (chip) {
+        const k = chip.closest('.opt-row')?.dataset?.k;
+        if (k) {
+          el.querySelectorAll(`.opt-row[data-k="${k}"] .chip`).forEach((c) => c.classList.toggle('on', c === chip));
+          st[k] = chip.dataset.v;
+        }
+        return;
+      }
+      const act = ev.target.closest('[data-act]')?.dataset?.act;
+      if (act) done(act);
+    });
+  });
+}
 
 async function doDetail(askText, opts = {}) {
   const inner0 = $('#chat .chat-inner');
@@ -1334,11 +1836,34 @@ async function doDetail(askText, opts = {}) {
   if (!whAssets().base.length) {
     await runPrepare(null, { silent: true });
   }
+
+  const parsedCnt = parseAskedDetailCount(askText);
+  const barCnt = Number($('#imgCount')?.value);
+  let detailCount = opts.count || parsedCnt || (barCnt >= 3 && barCnt <= 8 ? barCnt : state.current?.brief?.detailCount || 6);
+  let stylePreset = opts.stylePreset || $('#stylePreset')?.value || state.current?.brief?.stylePreset || 'auto';
+  let certAssetIds = Array.isArray(state.current?.brief?.certAssetIds) ? [...state.current.brief.certAssetIds] : [];
+  let certNote = String(state.current?.brief?.certNote || '');
+
+  // 用户选择详情页时（非刚在首次导演卡里填过详情区块），主动询问屏数与是否额外添加营业执照/证书
+  if (!opts.skipDetailAsk) {
+    const addon = await askDetailAddonCard({
+      initialCount: detailCount,
+      initialStyle: stylePreset,
+      existingCertIds: certAssetIds,
+      existingCertNote: certNote,
+    });
+    if (!addon) return;
+    detailCount = addon.count;
+    stylePreset = addon.stylePreset;
+    certAssetIds = addon.certAssetIds;
+    certNote = addon.certNote;
+  }
+
   if (!opts.silent) {
-    say(inner, 'user', `<p>${esc(askText || '生成详情页套图（6屏）')}</p><p class="meta-line">详情页套图 · 6 屏完整结构 · ${esc(pf(state.platform).name)}</p>`);
+    say(inner, 'user', `<p>${esc(askText || `生成详情页套图（${detailCount}屏）`)}</p><p class="meta-line">详情页套图 · ${detailCount} 屏 · ${esc(pf(state.platform).name)}</p>`);
   }
   const needModel = Boolean(opts.needModel ?? (state.current?.brief?.model === 'yes'));
-  const box = progressBubble('正在按 6 屏结构生成详情页套图（品牌→卖点→细节→功能→场景→购买理由）…');
+  const box = progressBubble(`正在并发生成 ${detailCount} 屏详情页套图${certAssetIds.length ? '（含营业执照/证书背书屏）' : ''}…`);
   try {
     const { jobId } = await api('/api/jobs', {
       method: 'POST',
@@ -1348,7 +1873,13 @@ async function doDetail(askText, opts = {}) {
         params: {
           platform: state.platform,
           lang: state.lang || 'en',
+          count: detailCount,
+          stylePreset,
+          certAssetIds,
+          certNote,
           needModel,
+          assetId: state.lastUpload,
+          assetIds: (state.uploads || []).map((u) => u.id),
         },
       },
     });
@@ -1364,13 +1895,9 @@ async function doDetail(askText, opts = {}) {
         return `<figure><img src="${a.url}" alt="" data-open="${a.url}"><figcaption>${a.meta?.index || ''}. ${esc(seg.title || a.meta?.segTitle || '')}</figcaption></figure>`;
       })
       .join('');
-    const copies = (r.segments || [])
-      .map((s) => `<li><b>${s.index}. ${esc(s.title)}</b><br><span style="white-space:pre-wrap">${esc(s.copy)}</span></li>`)
-      .join('');
     const bubble = say(inner, 'ai', `
-      <p>6 屏详情页套图已生成${r.errors?.length ? `（${r.errors.length} 屏失败）` : ''}，已全部存入仓库（支持拖拽调整屏序）。</p>
+      <p>${detailCount} 屏详情页套图已生成${r.errors?.length ? `（${r.errors.length} 屏失败）` : ''}，图已全部存入仓库（支持拖拽调整屏序）。</p>
       <div class="shots many">${shotsHtml}</div>
-      <h3>各屏排版文案参考</h3><ul>${copies}</ul>
       <p class="muted-sm">${esc(r.note || '')}</p>`);
     bubble.querySelectorAll('img[data-open]').forEach((img) => {
       img.onclick = () => window.open(img.dataset.open, '_blank');
@@ -1547,12 +2074,13 @@ $('#file').onchange = async (ev) => {
         size: file.size,
       });
     }
-    state.uploads = [...(state.uploads || []), ...done].slice(-6);
-    const last = state.uploads[state.uploads.length - 1];
-    state.lastUpload = done[0].id;
-    state.lastUploadName = files[0].name;
-    state.lastUploadUrl = done[0].url;
-    state.lastUploadPreview = done[0].preview;
+    state.uploads = [...(state.uploads || []), ...done].slice(0, 6);
+    const first = state.uploads[0];
+    state.lastUpload = first?.id || null;
+    state.lastUploadName = first?.name || null;
+    state.lastUploadUrl = first?.url || null;
+    state.lastUploadPreview = first?.preview || null;
+    state.lastUploadPreviews = state.uploads.map((u) => u.preview || u.url);
     $('#attachInfo').textContent =
       state.uploads.length > 1
         ? `已附 ${state.uploads.length} 张（首图+多视角实拍）：${state.uploads.map((u) => u.name).join('、')}`
@@ -1597,38 +2125,388 @@ const looksLikeInquiry = (t) =>
   !/^[\u4e00-\u9fa5]/.test(t) &&
   /(price|quote|quotation|pcs|moq|lead time|fob|cif|deposit|sample)/i.test(t);
 
+/** 缺少商品原图时主动询问并支持卡片内直接补传 */
+function askMissingPhotoCard(askText) {
+  const inner = $('#chat .chat-inner');
+  document.querySelectorAll('#chat .msg.ai .director-card').forEach((card) => card.closest('.msg')?.remove());
+  const el = say(
+    inner,
+    'ai',
+    `<div class="director-card">
+      <p class="ask-q">收到你的消息啦！不过当前还没有上传<b>商品实拍原图</b>，请先补充至少 1 张产品照片，我再为你做商业定调与确认细节：</p>
+      <div class="opt">
+        <div class="opt-row" style="align-items:center;gap:10px;">
+          <label class="chip on" style="cursor:pointer;">
+            + 选择产品实拍图（可多选视角）
+            <input type="file" id="inlineMissingPhoto" accept="image/*" multiple style="display:none;">
+          </label>
+          <span class="opt-hint" id="inlinePhotoHint">支持 JPG / PNG / WebP</span>
+        </div>
+        <div id="inlinePhotoThumbs" style="display:flex;gap:6px;margin-top:8px;"></div>
+      </div>
+      <div class="ask-foot">
+        <button type="button" class="link" data-act="cancel">先取消</button>
+        <button type="button" class="btn-primary" id="inlinePhotoGo" data-act="go" disabled>上传后继续确认细节</button>
+      </div>
+    </div>`,
+    { persist: false }
+  );
+  const fileIn = el.querySelector('#inlineMissingPhoto');
+  const hint = el.querySelector('#inlinePhotoHint');
+  const thumbs = el.querySelector('#inlinePhotoThumbs');
+  const goBtn = el.querySelector('#inlinePhotoGo');
+  const bubble = el.querySelector('.bubble');
+
+  fileIn?.addEventListener('change', async (ev) => {
+    const files = [...(ev.target.files || [])].slice(0, 6);
+    ev.target.value = '';
+    if (!files.length) return;
+    hint.textContent = '正在上传原图…';
+    try {
+      await ensureProduct(askText, files[0].name);
+      const done = [];
+      for (let idx = 0; idx < files.length; idx++) {
+        const f = files[idx];
+        const kind = idx === 0 && !whAssets().uploads.length ? 'upload' : 'angle_real';
+        const { assetId, url: fileUrl } = await uploadFile(f, { kind });
+        done.push({
+          id: assetId,
+          name: f.name,
+          url: fileUrl || `/files/${assetId}.png`,
+          preview: URL.createObjectURL(f),
+          size: f.size,
+        });
+      }
+      state.uploads = [...(state.uploads || []), ...done].slice(0, 6);
+      const first = state.uploads[0];
+      state.lastUpload = first?.id || null;
+      state.lastUploadName = first?.name || null;
+      state.lastUploadUrl = first?.url || null;
+      state.lastUploadPreview = first?.preview || null;
+      state.current = await api(`/api/products/${state.current.id}`);
+      renderWarehouse();
+      renderTray();
+      thumbs.innerHTML = state.uploads.map((u) => `<img src="${u.preview || u.url}" class="thumb" style="width:48px;height:48px;object-fit:cover;">`).join('');
+      hint.textContent = `已上传 ${state.uploads.length} 张产品实拍图`;
+      if (goBtn) goBtn.disabled = false;
+    } catch (err) {
+      hint.textContent = `上传失败：${err.message}`;
+    }
+  });
+
+  return new Promise((resolve) => {
+    let settled = false;
+    el.addEventListener('click', (ev) => {
+      const act = ev.target.closest('[data-act]')?.dataset?.act;
+      if (!act || settled) return;
+      if (act === 'go' && !state.lastUpload && !whAssets().uploads.length) return;
+      settled = true;
+      if (act === 'cancel') {
+        el.remove();
+        resolve(false);
+        return;
+      }
+      bubble.innerHTML = `<p class="ask-done">已补充产品原图（${state.uploads.length} 张），正在进入细节确认…</p>`;
+      resolve(true);
+    });
+  });
+}
+
+/** 每轮消息有不明确项时的轻量主动追问卡（确保每次发消息不盲猜） */
+function askTurnClarificationCard({ askText, initialMode, missing = [], styleInText = '' }) {
+  const inner = $('#chat .chat-inner');
+  document.querySelectorAll('#chat .msg.ai .director-card').forEach((card) => card.closest('.msg')?.remove());
+
+  const brief = state.current?.brief || {};
+  const barStyle = $('#stylePreset')?.value || 'auto';
+  const initStyle = styleInText || (barStyle !== 'auto' ? barStyle : brief.stylePreset || 'auto');
+  const askedDetailCnt = parseAskedDetailCount(askText);
+  const askedNormCnt = parseAskedNormalCount(askText);
+  const barCnt = Number($('#imgCount')?.value) || 2;
+
+  const st = {
+    mode: initialMode || 'main',
+    stylePreset: initStyle,
+    normalCount: String(askedNormCnt || (barCnt >= 1 && barCnt <= 4 ? barCnt : 2)),
+    detailCount: String(askedDetailCnt || (barCnt >= 3 && barCnt <= 8 ? barCnt : brief.detailCount || 6)),
+    model: brief.model === 'yes' ? 'yes' : 'no',
+  };
+
+  const certIds = Array.isArray(brief.certAssetIds) ? [...brief.certAssetIds] : [];
+  const existingCertNote = String(brief.certNote || '');
+  const allAssets = state.current?.assets || [];
+  const existingThumbsHtml = certIds
+    .map((id) => {
+      const a = allAssets.find((x) => x.id === id && !x.deletedAt);
+      return a
+        ? `<span style="position:relative;display:inline-block;"><img src="${a.url}" class="thumb" style="width:44px;height:44px;object-fit:cover;"><button type="button" data-cert-rm="${esc(id)}" style="position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:999px;border:none;background:#111;color:#fff;font-size:11px;cursor:pointer;">×</button></span>`
+        : '';
+    })
+    .join('');
+
+  const defaultSelling = String(brief.selling || (state.current?.sellingPoints || []).join('、') || '');
+
+  const el = say(
+    inner,
+    'ai',
+    `<div class="director-card">
+      <p class="ask-q">刚才这条指令里还有几项细节不够明确（<b>${esc(missing.join('、'))}</b>），再向你确认一下，确认后立即出图：</p>
+
+      <div class="opt">
+        <div class="opt-label">1. 本次要生成的图类</div>
+        <div class="opt-row" data-k="mode">
+          ${DELIVERABLE_OPTIONS.map(([v, t]) => `<button type="button" class="chip${st.mode === v ? ' on' : ''}" data-v="${v}">${t}</button>`).join('')}
+        </div>
+      </div>
+
+      <div class="opt">
+        <div class="opt-label">2. 选择视觉风格<span class="opt-hint">全平台通用（Amazon / Shopee / TikTok / 独立站 / 淘宝）</span></div>
+        <div class="opt-row" data-k="stylePreset">
+          ${STYLE_OPTIONS.map(([v, t]) => `<button type="button" class="chip${st.stylePreset === v ? ' on' : ''}" data-v="${v}">${t}</button>`).join('')}
+        </div>
+      </div>
+
+      <div class="opt" id="turnNormCntBlock" style="${st.mode === 'detail' || st.mode === 'refine' ? 'display:none;' : ''}">
+        <div class="opt-label">3. 生成张数</div>
+        <div class="opt-row" data-k="normalCount">
+          ${NORMAL_COUNT_OPTIONS.map(([v, t]) => `<button type="button" class="chip${st.normalCount === v ? ' on' : ''}" data-v="${v}">${t}</button>`).join('')}
+        </div>
+      </div>
+
+      <div class="opt" id="turnDetailBlock" style="${st.mode === 'detail' ? '' : 'display:none;'}">
+        <div class="opt-label">3. 详情页屏数 & 营业执照/资质证书<span class="opt-hint">自由选屏数，可额外添加执照或质检证书</span></div>
+        <div class="opt-row" data-k="detailCount" style="margin-bottom:8px;">
+          ${DETAIL_COUNT_OPTIONS.map(([v, t]) => `<button type="button" class="chip${st.detailCount === v ? ' on' : ''}" data-v="${v}">${t}</button>`).join('')}
+        </div>
+        <div class="opt-row" style="margin-bottom:6px;">
+          <input class="in" id="turnCertNote" value="${esc(existingCertNote)}" style="flex:1 1 100%" placeholder="营业执照 / 食品许可证 / 认证文字说明（选填）">
+        </div>
+        <div class="opt-row" style="align-items:center;gap:10px;">
+          <label class="chip" style="cursor:pointer;border-style:dashed;">
+            + 额外上传营业执照 / 证书（最多 3 张）
+            <input type="file" id="turnCertFiles" accept="image/*" multiple style="display:none;">
+          </label>
+          <span class="opt-hint" id="turnCertHint">${certIds.length ? `当前已附 ${certIds.length} 张执照/证书` : '不上传则直接跳过，绝不伪造红章'}</span>
+        </div>
+        <div id="turnCertThumbs" style="display:flex;gap:6px;margin-top:6px;">${existingThumbsHtml}</div>
+      </div>
+
+      <div class="opt">
+        <div class="opt-label">4. 真人模特 & 本轮主打卖点/标题文案<span class="opt-hint">可修改本轮想突出的重点</span></div>
+        <div class="opt-row" data-k="model" style="margin-bottom:8px;">
+          <button type="button" class="chip${st.model === 'no' ? ' on' : ''}" data-v="no">不用模特（纯产品）</button>
+          <button type="button" class="chip${st.model === 'yes' ? ' on' : ''}" data-v="yes">需要真人模特</button>
+        </div>
+        <div class="opt-row">
+          <input class="in wide" id="turnSellingInput" value="${esc(defaultSelling)}" placeholder="补充本轮核心卖点或海报短标题（选填）">
+        </div>
+      </div>
+
+      <div class="ask-foot" style="gap:8px;flex-wrap:wrap;">
+        <button type="button" class="link" data-act="cancel">暂不生成</button>
+        <button type="button" class="btn-primary" data-act="go">确认细节，立即生成</button>
+      </div>
+    </div>`,
+    { persist: false }
+  );
+
+  const bubble = el.querySelector('.bubble');
+  const normBlock = el.querySelector('#turnNormCntBlock');
+  const detailBlock = el.querySelector('#turnDetailBlock');
+  const sellingIn = el.querySelector('#turnSellingInput');
+  const certNoteIn = el.querySelector('#turnCertNote');
+  const certFileIn = el.querySelector('#turnCertFiles');
+  const certHintEl = el.querySelector('#turnCertHint');
+  const certThumbsEl = el.querySelector('#turnCertThumbs');
+
+  certFileIn?.addEventListener('change', async (ev) => {
+    const files = [...(ev.target.files || [])].slice(0, Math.max(0, 3 - certIds.length));
+    ev.target.value = '';
+    if (!files.length) return;
+    certHintEl.textContent = '正在上传营业执照 / 证书…';
+    try {
+      for (const f of files) {
+        if (certIds.length >= 3) break;
+        const a = await uploadFile(f, { kind: 'cert' });
+        const id = a?.id || a?.asset?.id || '';
+        const url = a?.url || a?.asset?.url || '';
+        if (!id) continue;
+        certIds.push(id);
+        if (url && certThumbsEl) {
+          const box = document.createElement('span');
+          box.style.cssText = 'position:relative;display:inline-block;';
+          box.innerHTML = `<img src="${url}" class="thumb" style="width:44px;height:44px;object-fit:cover;"><button type="button" data-cert-rm="${id}" style="position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:999px;border:none;background:#111;color:#fff;font-size:11px;cursor:pointer;">×</button>`;
+          certThumbsEl.appendChild(box);
+        }
+      }
+      certHintEl.textContent = certIds.length ? `已就绪 ${certIds.length} 张营业执照/证书` : '未上传执照/证书';
+    } catch (err) {
+      certHintEl.textContent = `上传失败：${err.message}`;
+    }
+  });
+
+  certThumbsEl?.addEventListener('click', (ev) => {
+    const rm = ev.target.closest('[data-cert-rm]');
+    if (!rm) return;
+    const idx = certIds.indexOf(rm.dataset.certRm);
+    if (idx >= 0) certIds.splice(idx, 1);
+    rm.closest('span')?.remove();
+    certHintEl.textContent = certIds.length ? `当前已附 ${certIds.length} 张执照/证书` : '未上传执照/证书';
+  });
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = async (ok) => {
+      if (settled) return;
+      settled = true;
+      if (!ok) {
+        el.remove();
+        resolve(null);
+        return;
+      }
+      const mode = st.mode || 'main';
+      const stylePreset = st.stylePreset || 'auto';
+      const count = mode === 'detail'
+        ? Math.max(2, Math.min(8, Number(st.detailCount) || 6))
+        : Math.max(1, Math.min(6, Number(st.normalCount) || 2));
+      const sellingStr = String(sellingIn?.value || '').trim().slice(0, 120);
+      const sellingList = sellingStr.split(/[、,，;；\n]/).map((x) => x.trim()).filter(Boolean).slice(0, 3);
+      const certNote = String(certNoteIn?.value || '').trim().slice(0, 120);
+
+      if ($('#template') && ['main', 'marketing', 'detail'].includes(mode)) $('#template').value = mode;
+      if ($('#stylePreset')) $('#stylePreset').value = stylePreset;
+      if ($('#imgCount')) $('#imgCount').value = String(count);
+
+      if (state.current) {
+        try {
+          const nextBrief = {
+            ...(state.current.brief || {}),
+            usage: mode,
+            model: st.model,
+            stylePreset,
+            ...(sellingList.length ? { selling: sellingList.join('、'), sellingPoints: sellingList } : {}),
+            ...(mode === 'detail'
+              ? { detailCount: count, certAssetIds: [...certIds], certNote }
+              : {}),
+          };
+          await api(`/api/products/${state.current.id}`, {
+            method: 'PATCH',
+            body: {
+              brief: nextBrief,
+              ...(sellingList.length ? { sellingPoints: sellingList } : {}),
+            },
+          });
+          state.current = await api(`/api/products/${state.current.id}`);
+        } catch { /* ignore */ }
+      }
+
+      const modeName = DELIVERABLE_OPTIONS.find((x) => x[0] === mode)?.[1] || mode;
+      const styleName = STYLE_OPTIONS.find((x) => x[0] === stylePreset)?.[1] || stylePreset;
+      bubble.innerHTML = `<p class="ask-done">已确认：交付【${esc(modeName)}】 · ${mode === 'detail' ? `${count} 屏` : mode === 'refine' ? '基底精修' : `${count} 张`} · 风格【${esc(styleName)}】 · 模特【${st.model === 'yes' ? '需要' : '不用'}】${mode === 'detail' && certIds.length ? ` · 含 ${certIds.length} 张执照/证书` : ''}。</p>`;
+      patchHistory(bubble.innerHTML);
+      resolve({
+        mode,
+        stylePreset,
+        count,
+        needModel: st.model === 'yes',
+        sellingStr,
+        certAssetIds: [...certIds],
+        certNote,
+      });
+    };
+
+    el.addEventListener('click', (ev) => {
+      const chip = ev.target.closest('.chip[data-v]');
+      if (chip) {
+        const k = chip.closest('.opt-row')?.dataset?.k;
+        if (k) {
+          el.querySelectorAll(`.opt-row[data-k="${k}"] .chip`).forEach((c) => c.classList.toggle('on', c === chip));
+          st[k] = chip.dataset.v;
+          if (k === 'mode') {
+            if (normBlock) normBlock.style.display = st.mode === 'detail' || st.mode === 'refine' ? 'none' : '';
+            if (detailBlock) detailBlock.style.display = st.mode === 'detail' ? '' : 'none';
+          }
+        }
+        return;
+      }
+      const act = ev.target.closest('[data-act]')?.dataset?.act;
+      if (act) finish(act === 'go');
+    });
+  });
+}
+
 /**
  * 两阶段视觉导演总入口：
- * - 若当前商品尚未完成前置分析确认（!p.brief?.askedAt）：
- *   先执行阶段一（8维商业分析 + 纯文本主视觉定调 + 弹窗向用户索要多视角与确认交付模式），用户确认后再锁定素材库并按需出图。
- * - 若当前商品已完成前置确认且基底素材库已锁定：
- *   直接复用当前产品的「精修底图 + 多视角库 + 主视觉规范」，立即生成本次点名的新交付物。
+ * - 缺少产品原图时先提示补传原图；
+ * - 首次新商品执行阶段一（8维商业分析 + 纯文本主视觉定调 + 完整导演确认卡）；
+ * - 已锁定基底的后续每条消息，自动检测是否有不明确项（图类/风格/张数/本轮卖点/详情页执照证书），只要有任一不明确项就主动再问一遍，绝不盲猜出图。
  */
 async function runDirectorWorkflow(askText) {
   const text = String(askText || '').trim();
-  if (!state.current && !text && !state.lastUpload) {
-    say($('#chat .chat-inner'), 'ai', '<p>请先在顶栏选定平台与语言，上传 1 张产品实拍图并输入一句话需求～</p>');
+  const inner0 = $('#chat .chat-inner');
+  if (!state.current && !text && !state.lastUpload && !(state.uploads || []).length) {
+    say(inner0, 'ai', '<p>请先在顶栏选定平台与语言，上传 1 张产品实拍图并输入一句话需求～</p>');
     return;
   }
 
-  await ensureProduct(text, state.lastUploadName);
-  const inner = $('#chat .chat-inner');
   const detectedMode = detectDeliverableMode(text);
-  const thumb = state.lastUploadPreview ? `<img class="thumb" src="${state.lastUploadPreview}" alt="">` : '';
+  const thumb = uploadThumbsHtml();
 
+  // 先确保有商品（新建商品会重置对话区，所以必须在任何气泡/追问卡之前完成）
+  await ensureProduct(text, state.lastUploadName);
   say(
-    inner,
+    $('#chat .chat-inner'),
     'user',
     `${text ? `<p>${esc(text)}</p>` : ''}${thumb}<p class="meta-line">${esc(pf(state.platform).name)} · ${esc(langName(state.lang || 'en'))} · 意向：${esc(tplLabel(detectedMode))}</p>`
   );
 
+  // 连 1 张产品原图都还没有：主动弹出补传原图追问卡，不盲猜生成
+  const hasPhotoNow = Boolean(
+    state.lastUpload ||
+    (state.uploads || []).length ||
+    whAssets().uploads.length ||
+    whAssets().base.length
+  );
+  if (!hasPhotoNow) {
+    const uploadedOk = await askMissingPhotoCard(text);
+    if (!uploadedOk) return;
+  }
+
+  const inner = $('#chat .chat-inner');
   const p = state.current;
   const hasBaseAssets = whAssets().base.length > 0;
   const alreadyConfirmed = Boolean(p?.brief?.askedAt);
 
-  // 同产品已确认且基底素材已锁定：直接复用素材库按需出图
+  // 同产品已确认且基底素材已锁定：每次发消息都检查是否有不明确项，有则再问一遍
   if (alreadyConfirmed && hasBaseAssets) {
-    await doImage(text, { template: detectedMode, silent: true });
+    const { missing, styleInText } = inspectTurnAmbiguity(text, detectedMode);
+    if (missing.length > 0) {
+      const turnConfirmed = await askTurnClarificationCard({
+        askText: text,
+        initialMode: detectedMode,
+        missing,
+        styleInText,
+      });
+      if (!turnConfirmed) return;
+      const mergedPrompt = [text, turnConfirmed.sellingStr ? `重点突出：${turnConfirmed.sellingStr}` : '']
+        .filter(Boolean)
+        .join('；');
+      await doImage(mergedPrompt, {
+        template: turnConfirmed.mode,
+        count: turnConfirmed.count,
+        stylePreset: turnConfirmed.stylePreset,
+        needModel: turnConfirmed.needModel,
+        skipDetailAsk: turnConfirmed.mode === 'detail',
+        silent: true,
+      });
+      return;
+    }
+    await doImage(text, {
+      template: detectedMode,
+      stylePreset: styleInText || undefined,
+      count: detectedMode === 'detail' ? parseAskedDetailCount(text) : parseAskedNormalCount(text),
+      silent: true,
+    });
     return;
   }
 
@@ -1668,6 +2546,9 @@ async function runDirectorWorkflow(askText) {
     template: confirmed.mode,
     needModel: confirmed.needModel,
     brief: confirmed.brief,
+    count: confirmed.mode === 'detail' ? confirmed.detailCount : undefined,
+    stylePreset: confirmed.stylePreset,
+    skipDetailAsk: confirmed.mode === 'detail',
     silent: true,
   });
 }
@@ -1983,6 +2864,16 @@ function initTheme() {
 })();
 
 /* 附件托盘：多图可见、可单张移除 */
+function uploadThumbsHtml() {
+  const ups = state.uploads || [];
+  const list = ups.length
+    ? ups.map((u) => u.preview || u.url).filter(Boolean)
+    : state.lastUploadPreview
+    ? [state.lastUploadPreview]
+    : [];
+  return list.map((s) => `<img class="thumb" src="${s}" alt="">`).join('');
+}
+
 function renderTray() {
   const tray = $('#uploadTray');
   if (!tray) return;
@@ -2030,12 +2921,11 @@ $('#template') && $('#template').addEventListener('change', function () {
   const sel = $('#template');
   const cnt = $('#imgCount');
   if (!sel || !cnt) return;
+  cnt.disabled = false;
   if (sel.value === 'detail') {
-    cnt.value = '6';
-    cnt.disabled = true;
+    if (Number(cnt.value) < 3) cnt.value = '6';
   } else {
-    cnt.disabled = false;
-    if (cnt.value === '6') cnt.value = '2';
+    if (Number(cnt.value) > 6 || cnt.value === '5') cnt.value = '2';
   }
 });
 
@@ -2063,8 +2953,8 @@ function selectStarter(chip) {
   });
   if (sel) sel.value = tplMap[role] || 'main';
   if (cnt) {
-    cnt.disabled = role === 'detail';
-    cnt.value = role === 'detail' ? '6' : '2';
+    cnt.disabled = false;
+    cnt.value = role === 'detail' ? (Number(cnt.value) >= 3 ? cnt.value : '6') : '2';
   }
   const ask = $('#ask');
   if (ask) {
