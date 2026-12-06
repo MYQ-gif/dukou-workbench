@@ -324,6 +324,11 @@ test('mock 视频任务返回字幕、可下载 srtUrl 与可播放 videoUrl', a
   assert.ok(result.videoUrl, 'mock 在本机有 ffmpeg 时应返回可播放 videoUrl');
   assert.match(result.videoUrl, /^\/files\//);
   assert.ok(result.assetId);
+  assert.match(String(result.note || ''), /烧入|未烧入|字幕/, '有成片时 note 应交代字幕烧入情况');
+  assert.equal(typeof result.caption, 'string');
+  assert.ok(result.caption.trim().length > 0, 'mock 应返回样例发帖文案');
+  assert.ok([...result.caption].length <= 280, 'caption 应不超过 280 字');
+  assert.match(result.caption, /handmade|solid wood|one piece/i);
 
   const srt = await api(result.srtUrl);
   assert.equal(srt.status, 200);
@@ -385,6 +390,8 @@ test('视频目标语言接受 ja/ko/ru/pt/zh，非法语言返回 400', async (
     assert.ok(Array.isArray(done.result.subtitles) && done.result.subtitles.length >= 3);
     const blob = done.result.subtitles.map((s) => s.text).join(' ');
     assert.match(blob, re, `${lang} 应返回对应样例字幕`);
+    assert.equal(typeof done.result.caption, 'string');
+    assert.ok(done.result.caption.trim().length > 0, `${lang} 应返回样例发帖文案`);
   }
 });
 

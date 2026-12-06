@@ -151,7 +151,7 @@ v2 改为**真实阶段上报**：出图链路按「已完成 i/n 张」推进�
 只有真正完成才是 100。
 
 - `type=image` → result: `{ "assets": ["a_2","a_3"], "errors": [], "usedRefined": true }`
-- `type=video` → result: `{ "lang": "en", "videoUrl": null, "srtUrl": "/files/x.srt", "assetId": "a_9", "subtitles": [{ "start": 0.0, "end": 2.4, "text": "…" }], "note": "…" }`
+- `type=video` → result: `{ "lang": "en", "videoUrl": null, "srtUrl": "/files/x.srt", "assetId": "a_9", "subtitles": [{ "start": 0.0, "end": 2.4, "text": "…" }], "note": "…", "caption": "Handmade solid wood. One piece only." }`（**[v2.5]** `videoUrl` 若有，优先为「目标语言配音 + 烧入硬字幕」的成片；`.srt` 仍经 `srtUrl` 提供。烧字幕失败时可退回仅换音轨的成片，并在 `note` 说明，任务仍为 `done`。**[v2.6]** `subtitles` 按口播意群切分，每条自带 `start/end`；同一段话会依次切换，而不是整段文字同时出现。字段形状不变）
 - `type=copy` → result: `{ "title": "…", "bullets": ["…"], "detail": "…", "lang": "en" }`
 - `type=clip` → result: `{ "assets": ["a_9"], "clipUrl": "/files/a_9.mp4", "note": "Seedance 出片 5s · 38s 生成" }`（mock 时 `clipUrl: null` + `posterUrl` 首帧）
 - `type=geo` → result: `{ "assets": ["a_1","a_2","a_3"], "questions": [{ "cat":"scene","catName":"场景选型","q":"…","who":"…","where":"…" }], "anchors": [{ "before":"高品质","after":"含水率 8–10%…","why":"…" }], "keywords": [{ "layer":"L1","term":"…","where":"…" }], "blocks": { "faq": [], "param": "", "compare": "" } }`（产物存 `kind=faq/anchor/keyword_layer`，正文进 `meta.text`）
@@ -277,6 +277,8 @@ v2 改为**真实阶段上报**：出图链路按「已完成 i/n 张」推进�
   - `params.hint`：用户对视频内容/口播的补充说明，帮助翻译按语境理解多义词、避免直译误译。可选；不传、`null` 或空白字符串时行为与 v2 完全一致。
   - 必须是字符串，最长 **1000** 个 Unicode 码点（按字符计）。超长或非字符串 → 400 `BAD_REQUEST`。
   - 真实翻译（`AI_MOCK=0`）把 hint 写入翻译 prompt，仅作语境参考：不得把它当成口播原文，也不得用它覆盖 ASR 结果。mock 模式忽略 hint 文案，仍返回既有样例字幕，但不得因传入该字段而报错。
+  - `result.caption`（**[v2.4 新增]**）：一句短的发帖勾子/标题，语言与 `targetLang` 一致，建议不超过 **280** 个 Unicode 码点。可选；文案生成失败时可为空字符串或省略，**不影响任务成功**（任务仍为 `done`，字幕照常返回）。mock 返回样例文案，不调用真实模型。
+  - **[v2.6]** `result.subtitles`：按口播意群切分（ASR 多段保留；单段过长或含多个意群时再按自然句/短语切开），每条含各自 `start/end/text`。翻译一行对一行，不把多行合成一句。`.srt`、烧入硬字幕、工作台 WebVTT 与按行 TTS 都使用同一组切分后的字幕。不新增字段。
 - `type=copy`：`params.lang`，可选 `params.style`、`params.platform`
 - `type=clip`：`params.prompt`、`params.duration ∈ 5|10`、`params.resolution ∈ 480p|720p|1080p`、可选 `params.imageUrl`、`params.cameraFixed`
 - `type=geo`：`params.platform`、`params.lang`、可选 `params.brief`
@@ -407,6 +409,9 @@ body `{ "cap": "TEXT" | "IMAGE" | "ASR" | "VIDEO" }` → `{ ok, cap, ms, model, 
 
 | 日期 | 版本 | 变更 | 提出人 |
 |------|------|------|--------|
+| 2026-12-07 | **v2.6** | `type=video` 的 `subtitles` 明确为按口播意群切分并带各自时间轴；翻译一行对一行。字段形状不变（仍为 `{start,end,text}[]`） | 马 |
+| 2026-12-06 | **v2.5** | `type=video` 的 `videoUrl` 成片含义更新为优先「目标语言配音 + 烧入硬字幕」；软字幕 `.srt` 仍由 `srtUrl` 提供。烧字幕失败可退回仅换音轨成片并在 `note` 说明，不影响任务成功 | 马 |
+| 2026-12-02 | **v2.4** | `type=video` 的 result 新增可选 `caption`：一句短的发帖勾子/标题，语言与 targetLang 一致，建议 ≤280 字。生成失败可为空或省略，不影响任务成功。mock 返回样例文案 | 马 |
 | 2026-12-01 | **v2.3** | `type=video` 的 `params.targetLang` 枚举由 `en|th|vi|ja|ko|ru|pt` 扩充为 `en|th|vi|ja|ko|ru|pt|zh`（中文）；不拆分 zh-CN / 简繁体。不在枚举内仍返回 400 `BAD_REQUEST`。不传时仍默认 `en` | 马 |
 | 2026-12-01 | **v2.2** | `type=video` 的 `params.targetLang` 枚举由 `en|th|vi` 扩充为 `en|th|vi|ja|ko|ru|pt`（日语、韩语、俄语、葡萄牙语）；不在枚举内返回 400 `BAD_REQUEST`。不传时仍默认 `en` | 马 |
 | 2026-12-01 | **v2.1** | `type=video` 新增可选 `params.hint`：用户对视频内容/口播的补充说明，字符串，最长 1000 个 Unicode 码点；超长或非字符串返回 400 `BAD_REQUEST`。留空或不传时行为与 v2 一致。真实翻译将其写入 prompt 作语境参考，不覆盖 ASR 结果 | 马 |

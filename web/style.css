@@ -1183,10 +1183,44 @@ html[data-theme='dark'] {
   border: 1px solid var(--rule);
   margin: 8px 0 12px;
 }
+#videoOut .dub-player::cue {
+  color: #F5F0E6;
+  background: rgba(10, 46, 92, 0.85);
+}
 #videoOut .link { margin: 0 16px 12px 0; display: inline-block; }
 #videoOut table { width: 100%; border-collapse: collapse; margin: 8px 0 16px; }
 #videoOut td { padding: 6px 8px; border-bottom: 1px solid var(--rule); vertical-align: top; }
 #videoOut td.ts { width: 7.5em; white-space: nowrap; }
+
+#videoOut .x-share { margin: 8px 0 16px; max-width: 640px; }
+#videoOut textarea.v-caption {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 72px;
+  padding: 8px 12px;
+  line-height: 1.4;
+  resize: vertical;
+  box-sizing: border-box;
+}
+#videoOut .x-share-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+#videoOut .x-share-row .link { margin: 0; }
+#videoOut .btn-x {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius);
+  background: #1B6CA8;
+  color: #fff;
+  font: 14px/1 var(--font);
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+#videoOut .btn-x:hover { background: #0A2E5C; }
+#videoOut .btn-x:focus-visible { outline: 2px solid #28A9C7; outline-offset: 1px; }
 
 /* 数字与状态上色：收入绿、成本红、利润墨色 */
 .stat-value { color: var(--ink); }
