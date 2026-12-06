@@ -3308,6 +3308,29 @@ $('#vfile').onchange = (ev) => {
   };
 };
 
+function toVtt(segments) {
+  const pad = (n, w = 2) => String(n).padStart(w, '0');
+  const ts = (s) => {
+    const ms = Math.max(0, Math.round(Number(s) * 1000));
+    const h = Math.floor(ms / 3_600_000);
+    const m = Math.floor((ms % 3_600_000) / 60_000);
+    const sec = Math.floor((ms % 60_000) / 1000);
+    return `${pad(h)}:${pad(m)}:${pad(sec)}.${pad(ms % 1000, 3)}`;
+  };
+  const body = (segments || [])
+    .filter((s) => String(s.text || '').trim())
+    .map((s, i) => `${i + 1}\n${ts(s.start)} --> ${ts(s.end)}\n${String(s.text).trim()}`)
+    .join('\n\n');
+  return `WEBVTT\n\n${body}\n`;
+}
+
+function subtitleTrackHtml(subtitles, lang) {
+  if (!Array.isArray(subtitles) || !subtitles.length) return '';
+  const vtt = toVtt(subtitles);
+  const src = `data:text/vtt;charset=utf-8,${encodeURIComponent(vtt)}`;
+  return `<track kind="subtitles" srclang="${esc(lang || 'und')}" label="字幕" src="${src}" default>`;
+}
+
 $('#btnVideo').onclick = async () => {
   await ensureProduct(state.video ? state.video.name.replace(/\.[^.]+$/, '') : '');
   const out = $('#videoOut');
@@ -3331,22 +3354,50 @@ $('#btnVideo').onclick = async () => {
     const result = await jobPromise(jobId);
     const rows = (result.subtitles || []).map((s) => `<tr><td class="ts">${s.start}–${s.end}s</td><td>${esc(s.text)}</td></tr>`).join('');
     const lang = result.lang || $('#vLang').value || 'en';
-    const vttTrack = result.vttUrl
-      ? `<track kind="subtitles" srclang="${esc(lang)}" label="字幕 (${esc(lang.toUpperCase())})" src="${esc(result.vttUrl)}" default>`
+    // 已烧入硬字幕时不再叠挂外挂 <track> 避免双层重影；未烧硬字幕或原片预览时挂 WebVTT 轨
+    // 注意：同源 /files/* 绝不加 crossorigin 属性（crossorigin="anonymous" 会丢 Cookie 401；use-credentials 撞 ACAO:* 会被 Chrome 拦成 0:00 黑屏）
+    const needOverlayTrack = !(result.videoUrl && result.hardsub);
+    const track = needOverlayTrack
+      ? (result.vttUrl
+          ? `<track kind="subtitles" srclang="${esc(lang)}" label="字幕 (${esc(lang.toUpperCase())})" src="${esc(result.vttUrl)}" default>`
+          : subtitleTrackHtml(result.subtitles, lang))
       : '';
-    const player = result.videoUrl
-      ? `<video class="dub-player" src="${esc(result.videoUrl)}" controls playsinline preload="metadata" crossorigin="use-credentials">${vttTrack}</video>`
-      : '<p class="muted">成片未生成</p>';
+    const playSrc = result.videoUrl || state.videoUrl;
+    let player;
+    if (playSrc) {
+      const previewNote = !result.videoUrl && state.videoUrl
+        ? '<p class="muted">成片未生成，预览为原视频 + 字幕轨</p>'
+        : '';
+      player = `${previewNote}<video class="dub-player" src="${esc(playSrc)}" controls playsinline preload="metadata">${track}</video>`;
+    } else {
+      player = '<p class="muted">成片未生成</p>';
+    }
     const srt = result.srtUrl
       ? `<a class="link" href="${esc(result.srtUrl)}" download="subtitles-${esc(lang)}.srt">下载字幕 .srt</a>`
       : '';
     const vttLink = result.vttUrl
       ? ` <span class="sep">·</span> <a class="link" href="${esc(result.vttUrl)}" download="subtitles-${esc(lang)}.vtt">下载 .vtt</a>`
       : '';
+    const vidDl = result.videoUrl
+      ? `<a class="link" href="${esc(result.videoUrl)}" download="dukou-${esc(lang)}.mp4">下载成片 .mp4</a>`
+      : '';
     const note = result.note ? `<div class="muted">${esc(result.note)}</div>` : '';
-    out.innerHTML = `<h3>成片（带画面字幕）</h3>${player}<div style="margin:6px 0 8px;">${srt}${vttLink}</div>${note}<h3>字幕时间轴</h3><table>${rows || '<tr><td class="muted">没有字幕</td></tr>'}</table>`;
+    const caption = result.caption || '';
+    const attachTip = result.videoUrl
+      ? '<p class="muted">跳转到 X 后请自己把成片附上，链接无法直接带上视频。</p>'
+      : '';
+    const share = `<h3>发帖文案</h3>
+      <div class="x-share">
+        <textarea id="vCaption" class="ctl v-caption" maxlength="280" rows="3" placeholder="可在此编辑发帖文案">${esc(caption)}</textarea>
+        <div class="x-share-row">
+          <a id="btnShareX" class="btn-x" href="https://x.com/intent/tweet?text=${encodeURIComponent(caption)}" target="_blank" rel="noopener noreferrer">发布到 X</a>
+          ${vidDl}
+        </div>
+        ${attachTip}
+      </div>`;
+    out.innerHTML = `<h3>成片（带画面字幕）</h3>${player}<div style="margin:6px 0 8px;">${srt}${vttLink}</div>${note}${share}<h3>字幕时间轴</h3><table>${rows || '<tr><td class="muted">没有字幕</td></tr>'}</table>`;
     const vidEl = out.querySelector('video.dub-player');
-    if (vidEl) {
+    if (vidEl && needOverlayTrack) {
       const enableTrack = () => {
         try {
           if (vidEl.textTracks && vidEl.textTracks.length) {
@@ -3356,6 +3407,12 @@ $('#btnVideo').onclick = async () => {
       };
       enableTrack();
       vidEl.addEventListener('loadedmetadata', enableTrack);
+    }
+    const ta = $('#vCaption');
+    const btn = $('#btnShareX');
+    if (ta && btn) {
+      const syncX = () => { btn.href = `https://x.com/intent/tweet?text=${encodeURIComponent(ta.value)}`; };
+      ta.addEventListener('input', syncX);
     }
   } catch (e) {
     out.innerHTML = `<p class="err">失败：${esc(e.message)}</p>`;
