@@ -693,22 +693,69 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, rest);
     }
 
-    /* ---- 9/10. /api/ledger ---- */
+    /* ---- 9/10. /api/ledger 与跨境 AI 财务管家 ---- */
+    if (p === '/api/ledger/ai') {
+      if (m !== 'POST') return fail(res, 405, 'METHOD_NOT_ALLOWED', 'use POST', { allow: 'POST' });
+      const gate = rl.hit(ip, 'write', rl.LIMITS.writesPerMin);
+      if (!gate.ok) return tooMany(res, gate);
+      const body = await readJSON(req);
+      const out = await ledger.askAssistant(db, {
+        productId: body.productId || undefined,
+        message: body.message,
+        baseCurrency: body.baseCurrency || 'CNY',
+        fx: body.fx,
+        history: body.history,
+      });
+      rl.recordUsage({ type: 'analyze', estimate: 0.01, count: 1, mock: out.mode !== 'live' });
+      return send(res, 200, out);
+    }
+
+    const ledgerRestoreMatch = p.match(/^\/api\/ledger\/([A-Za-z0-9_]+)\/restore$/);
+    if (ledgerRestoreMatch) {
+      if (m !== 'POST') return fail(res, 405, 'METHOD_NOT_ALLOWED', 'use POST', { allow: 'POST' });
+      const gate = rl.hit(ip, 'write', rl.LIMITS.writesPerMin);
+      if (!gate.ok) return tooMany(res, gate);
+      const restored = ledger.restore(db, ledgerRestoreMatch[1]);
+      if (!restored) return fail(res, 404, 'NOT_FOUND', 'ledger entry not found');
+      persist();
+      return send(res, 200, { restored: restored.id });
+    }
+
+    const ledgerItemMatch = p.match(/^\/api\/ledger\/([A-Za-z0-9_]+)$/);
+    if (ledgerItemMatch) {
+      if (m !== 'DELETE') return fail(res, 405, 'METHOD_NOT_ALLOWED', 'use DELETE', { allow: 'DELETE' });
+      const gate = rl.hit(ip, 'write', rl.LIMITS.writesPerMin);
+      if (!gate.ok) return tooMany(res, gate);
+      const removed = ledger.remove(db, ledgerItemMatch[1]);
+      if (!removed) return fail(res, 404, 'NOT_FOUND', 'ledger entry not found');
+      persist();
+      return send(res, 200, { deleted: removed.id, undo: true });
+    }
+
     if (p === '/api/ledger') {
       if (m === 'POST') {
         const gate = rl.hit(ip, 'write', rl.LIMITS.writesPerMin);
         if (!gate.ok) return tooMany(res, gate);
         const body = await readJSON(req);
+        if (Array.isArray(body.entries)) {
+          const items = ledger.addBatch(db, body.entries, body.productId || null);
+          persist();
+          return send(res, 201, { items });
+        }
         const entry = ledger.add(db, body);
         persist();
         return send(res, 201, entry);
       }
       if (m === 'GET') {
         const productId = url.searchParams.get('productId') || undefined;
-        const limit = Math.min(Number(url.searchParams.get('limit') || 50), 500);
+        const type = url.searchParams.get('type') || undefined;
+        const q = url.searchParams.get('q') || undefined;
+        const baseCurrency = url.searchParams.get('baseCurrency') || 'CNY';
+        const fx = url.searchParams.get('fx') || undefined;
+        const limit = Math.min(Number(url.searchParams.get('limit') || 100), 500);
         return send(res, 200, {
-          items: ledger.list(db, { productId, limit }),
-          summary: ledger.summary(db, { productId }),
+          items: ledger.list(db, { productId, type, q, limit }),
+          summary: ledger.summary(db, { productId, baseCurrency, fx }),
         });
       }
       return fail(res, 405, 'METHOD_NOT_ALLOWED', 'use GET or POST', { allow: 'GET, POST' });

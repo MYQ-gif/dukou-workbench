@@ -88,6 +88,7 @@ async function loadProducts(preferId) {
     $('#pMeta').textContent = '选好平台语言，发张图或说句话就开始';
     syncProductPicker();
     chatReset();
+    loadLedger();
     return;
   }
   const target = preferId || (state.current?.id && items.some((p) => p.id === state.current.id) ? state.current.id : null);
@@ -1948,52 +1949,719 @@ async function doInquiry(rawText) {
   }
 }
 
-/* ---------------- 记账 ---------------- */
+/* ---------------- 跨境账本 & 算盘 AI 财务管家 ---------------- */
+
+const TYPES = {
+  income: '销售收入',
+  cost: '采购成本',
+  duty: '海关关税',
+  shipping: '国际运费',
+  fee: '平台佣金',
+  ads: '广告投流',
+  refund: '退款售后',
+};
+const label = (t) => TYPES[t] || t;
+
+const lgState = {
+  scope: 'current', // 'current' | 'all'
+  view: 'overview', // 'overview' | 'review'
+  baseCurrency: 'CNY',
+  usdRate: 7.24,
+  filterType: '',
+  search: '',
+  lastData: null,
+  aiHistory: [],
+  aiInitialized: false,
+};
+
+const fmtMoney = (v) =>
+  Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function formatRichParagraphs(raw) {
+  return String(raw || '')
+    .split(/\n+/)
+    .filter(Boolean)
+    .map((line) => `<p>${esc(line).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')}</p>`)
+    .join('');
+}
+
+function effectiveLedgerProductId() {
+  if (lgState.scope === 'all') return null;
+  return state.current?.id || null;
+}
+
+function syncLedgerScopeUI() {
+  const hasCur = Boolean(state.current?.id);
+  const curBtn = $('#lgScopeCur');
+  const allBtn = $('#lgScopeAll');
+  if (curBtn) {
+    curBtn.textContent = hasCur ? `当前商品：${state.current.title.slice(0, 12)}` : '当前商品（未选）';
+    curBtn.classList.toggle('active', lgState.scope === 'current' && hasCur);
+  }
+  if (allBtn) {
+    allBtn.classList.toggle('active', lgState.scope === 'all' || !hasCur);
+  }
+  const hint = $('#lgEntryScopeHint');
+  if (hint) {
+    hint.textContent =
+      lgState.scope === 'current' && hasCur
+        ? `归属商品：「${state.current.title}」 · 右侧支持一句话自动拆单`
+        : '归属范围：全店公共账目（点顶栏选商品可记入单品）';
+  }
+}
 
 async function loadLedger() {
-  const money = (v) => Number(v || 0).toFixed(2);
-  if (!state.current) {
-    $('#summary').innerHTML = `
-      <div class="stat"><div class="stat-label">收入</div><div class="stat-value">0.00<span class="stat-unit">CNY</span></div></div>
-      <div class="stat"><div class="stat-label">成本</div><div class="stat-value cost">0.00<span class="stat-unit">CNY</span></div></div>
-      <div class="stat"><div class="stat-label">利润</div><div class="stat-value">0.00<span class="stat-unit">CNY</span></div></div>`;
-    $('#ledgerList').innerHTML = '<li class="hint-row">还没有商品。先去「生图」发一张图或说一句话，账目会记在那个商品下面。</li>';
-    return;
-  }
-  const data = await api(`/api/ledger?productId=${state.current.id}`);
+  if (!$('#summary')) return;
+  syncLedgerScopeUI();
+
+  const pid = effectiveLedgerProductId();
+  const qs = new URLSearchParams();
+  if (pid) qs.set('productId', pid);
+  if (lgState.filterType) qs.set('type', lgState.filterType);
+  if (lgState.search) qs.set('q', lgState.search);
+  qs.set('baseCurrency', lgState.baseCurrency);
+  if (lgState.usdRate > 0) qs.set('fx', `USD:${lgState.usdRate}`);
+  qs.set('limit', '200');
+
+  const data = await api(`/api/ledger?${qs.toString()}`);
+  lgState.lastData = data;
   const s = data.summary || {};
-  const byCur = s.byCurrency && Object.keys(s.byCurrency).length
-    ? s.byCurrency
-    : { [s.currency || 'CNY']: { income: s.income || 0, cost: s.cost || 0, profit: s.profit || 0 } };
-  const curEntries = Object.entries(byCur);
-  $('#summary').innerHTML = curEntries
-    .map(([cur, v]) => {
-      const tag = curEntries.length > 1 ? ` · ${esc(cur)}` : '';
-      return `
-        <div class="stat"><div class="stat-label">收入${tag}</div><div class="stat-value">${money(v.income)}<span class="stat-unit">${esc(cur)}</span></div></div>
-        <div class="stat"><div class="stat-label">成本${tag}</div><div class="stat-value cost">${money(v.cost)}<span class="stat-unit">${esc(cur)}</span></div></div>
-        <div class="stat"><div class="stat-label">利润${tag}</div><div class="stat-value">${money(v.profit)}<span class="stat-unit">${esc(cur)}</span></div></div>`;
-    })
-    .join('');
+  const conv = s.converted || {
+    baseCurrency: lgState.baseCurrency,
+    grossIncome: 0,
+    refund: 0,
+    income: 0,
+    landedCost: 0,
+    cost: 0,
+    profit: 0,
+    margin: 0,
+    roi: 0,
+    breakdown: { cost: 0, shipping: 0, duty: 0, fee: 0, ads: 0, refund: 0 },
+    ratios: { cost: 0, shipping: 0, duty: 0, fee: 0, ads: 0, landedCost: 0 },
+  };
+  const cur = conv.baseCurrency || lgState.baseCurrency;
+  const b = conv.breakdown || {};
+  const r = conv.ratios || {};
+  const channelCost = (b.fee || 0) + (b.ads || 0);
+  const channelRatio = ((r.fee || 0) + (r.ads || 0)).toFixed(1).replace(/\.0$/, '');
+  const isLoss = conv.profit < 0;
+
+  // 1. 4 张核心财务指标卡（Midday 极简黑白微边框风）
+  $('#summary').innerHTML = `
+    <div class="stat">
+      <div class="stat-label"><span>净营收 · Net Revenue</span><span class="lg-badge">${conv.count || 0} 笔</span></div>
+      <div class="stat-value">${fmtMoney(conv.income)}<span class="stat-unit">${esc(cur)}</span></div>
+      <div class="lg-kpi-sub">毛收 ${fmtMoney(conv.grossIncome)} · 退款 ${fmtMoney(conv.refund)}</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label"><span>到岸硬成本 · Landed</span><span class="lg-badge ${r.landedCost > 65 ? 'warn' : ''}">占 ${r.landedCost || 0}%</span></div>
+      <div class="stat-value">${fmtMoney(conv.landedCost)}<span class="stat-unit">${esc(cur)}</span></div>
+      <div class="lg-kpi-sub">采购 ${fmtMoney(b.cost)} · 运费 ${fmtMoney(b.shipping)} · 关税 ${fmtMoney(b.duty)}</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label"><span>渠道与投流 · Channel</span><span class="lg-badge">占 ${channelRatio}%</span></div>
+      <div class="stat-value">${fmtMoney(channelCost)}<span class="stat-unit">${esc(cur)}</span></div>
+      <div class="lg-kpi-sub">佣金 ${fmtMoney(b.fee)} · 广告 ${fmtMoney(b.ads)}</div>
+    </div>
+    <div class="stat ${isLoss ? 'is-loss' : ''}">
+      <div class="stat-label">
+        <span>留存净利 · Net Profit</span>
+        <span class="lg-badge ${isLoss ? 'bad' : conv.margin >= 20 ? 'ok' : 'warn'}">${conv.margin || 0}%</span>
+      </div>
+      <div class="stat-value ${isLoss ? 'cost' : 'profit'}">${conv.profit >= 0 ? '+' : ''}${fmtMoney(conv.profit)}<span class="stat-unit">${esc(cur)}</span></div>
+      <div class="lg-kpi-sub">总支出 ${fmtMoney(conv.cost)} · ROI ${conv.roi || 0}%</div>
+    </div>`;
+
+  // 2. 成本结构分段条 & 多币种原币胶囊条（修复原先数组遍历显示 0 的 Bug）
+  renderLedgerStructure(s, conv);
+
+  // 3. 明细流水表
+  renderLedgerList(data.items || [], s);
+
+  // 4. 复盘视图（科目拆解 + 多商品矩阵 + 定价计算器）
+  renderReviewPanes(s, conv);
+
+  // 5. 首次进入初始化 AI 欢迎气泡
+  if (!lgState.aiInitialized) {
+    lgState.aiInitialized = true;
+    resetLedgerAiWelcome();
+  }
+}
+
+function renderLedgerStructure(s, conv) {
+  const box = $('#lgStructure');
+  if (!box) return;
+  const b = conv.breakdown || {};
+  const r = conv.ratios || {};
+  const cur = conv.baseCurrency || lgState.baseCurrency;
+  const denom = Math.max(conv.income || 0, conv.cost || 0, 1);
+  const sym = cur === 'USD' ? '$' : '¥';
+
+  const costRows = [
+    { key: 'cost', name: '商品采购成本 (COGS)', val: b.cost || 0, pct: r.cost || 0, tone: 'ink' },
+    { key: 'shipping', name: '国际物流运费', val: b.shipping || 0, pct: r.shipping || 0, tone: (r.shipping || 0) >= 22 ? 'warn' : 'ink-soft' },
+    { key: 'duty', name: '目的国海关关税', val: b.duty || 0, pct: r.duty || 0, tone: (r.duty || 0) >= 15 ? 'warn' : 'amber' },
+    { key: 'channel', name: '平台佣金与广告投流', val: (b.fee || 0) + (b.ads || 0), pct: round1((r.fee || 0) + (r.ads || 0)), tone: 'muted' },
+  ].sort((a, b2) => b2.val - a.val);
+
+  const byCurArr = Array.isArray(s.byCurrency) ? s.byCurrency : [];
+  const curPills = byCurArr.length
+    ? `<div class="lg-cur-strip">
+        <span class="lg-muted">原币结算账户</span>
+        <div class="lg-cur-pills">
+          ${byCurArr
+            .map(
+              (c) =>
+                `<span class="lg-cur-pill">
+                  <strong>${esc(c.currency)}</strong>
+                  <span class="lg-cur-io">收 ${fmtMoney(c.income)} / 支 ${fmtMoney(c.cost)}</span>
+                  <span class="${c.profit >= 0 ? 'amt plus' : 'amt minus'}">${c.profit >= 0 ? '+' : ''}${fmtMoney(c.profit)}</span>
+                </span>`,
+            )
+            .join('')}
+        </div>
+      </div>`
+    : '';
+
+  const barWidth = (val) => Math.max(val > 0 ? 3 : 0, Math.min(100, ((Number(val) || 0) / denom) * 100)).toFixed(1);
+  const profitWidth = conv.profit > 0 ? barWidth(conv.profit) : 0;
+
+  box.innerHTML = `
+    <div class="lg-card-head lg-struct-head">
+      <div>
+        <span class="lg-card-title">成本与税费拆解</span>
+        <span class="lg-sub-inline">按占净营收权重排序</span>
+      </div>
+      <span class="lg-mono-meta">总营收 ${sym}${fmtMoney(conv.income)} ${esc(cur)}</span>
+    </div>
+    <div class="lg-meter-list">
+      ${costRows
+        .map(
+          (it) => `
+        <div class="lg-meter-row">
+          <div class="lg-meter-name">
+            <i class="lg-status-dot tone-${it.tone}"></i>
+            <span>${esc(it.name)}</span>
+          </div>
+          <div class="lg-meter-track">
+            <div class="lg-meter-fill tone-${it.tone}" style="width:${barWidth(it.val)}%"></div>
+          </div>
+          <div class="lg-meter-val">
+            <span class="lg-m-amt">${sym}${fmtMoney(it.val)}</span>
+            <span class="lg-m-pct">(${it.pct}%)</span>
+          </div>
+        </div>`,
+        )
+        .join('')}
+      <div class="lg-meter-row lg-meter-profit">
+        <div class="lg-meter-name">
+          <i class="lg-status-dot ${conv.profit >= 0 ? 'tone-ok' : 'tone-bad'}"></i>
+          <strong>${conv.profit >= 0 ? '留存净利润' : '当期净亏损'}</strong>
+        </div>
+        <div class="lg-meter-track">
+          <div class="lg-meter-fill ${conv.profit >= 0 ? 'tone-ok' : 'tone-bad'}" style="width:${conv.profit >= 0 ? profitWidth : barWidth(Math.abs(conv.profit))}%"></div>
+        </div>
+        <div class="lg-meter-val ${conv.profit >= 0 ? 'amt plus' : 'amt minus'}">
+          <span class="lg-m-amt">${conv.profit >= 0 ? '+' : '-'}${sym}${fmtMoney(Math.abs(conv.profit))}</span>
+          <span class="lg-m-pct">(${conv.margin || 0}%)</span>
+        </div>
+      </div>
+    </div>
+    ${curPills}`;
+}
+
+function round1(n) {
+  return Math.round((Number(n) || 0) * 10) / 10;
+}
+
+function convertClientAmount(amt, fromCur, toCur, rates = {}) {
+  const f = String(fromCur || 'CNY').toUpperCase();
+  const t = String(toCur || 'CNY').toUpperCase();
+  if (f === t) return Number(amt) || 0;
+  const rf = rates[f] || (f === 'USD' ? lgState.usdRate : 1);
+  const rt = rates[t] || (t === 'USD' ? lgState.usdRate : 1);
+  return ((Number(amt) || 0) * rf) / rt;
+}
+
+function renderLedgerList(items, s) {
   const ul = $('#ledgerList');
+  if (!ul) return;
   ul.innerHTML = '';
-  if (!data.items.length) {
-    ul.innerHTML = '<li class="hint-row">还没有账目。卖出一单记一笔收入，运费广告也记上，利润才是真的。</li>';
+  if (!items.length) {
+    ul.innerHTML =
+      '<li class="hint-row">暂无符合条件的账目。可在上方手工记一笔，或在右侧对「算盘 AI」直接说：拿货 2600 元，海运 140 刀，海关税 65 刀。</li>';
     return;
   }
-  for (const e of data.items) {
+
+  const prodMap = new Map((state.products || []).map((p) => [p.id, p.title]));
+  const baseCur = lgState.baseCurrency;
+  const rates = s.rates || {};
+
+  for (const e of items) {
     const li = document.createElement('li');
-    li.innerHTML = '<span class="kind"></span><span></span><span class="amt"></span>';
-    li.children[0].textContent = label(e.type);
-    li.children[1].textContent = e.note || '';
-    li.children[2].textContent = `${e.type === 'income' ? '+' : '-'}${money(e.amount)} ${e.currency}`;
-    li.children[2].classList.add(e.type === 'income' ? 'plus' : 'minus');
+    const dateStr = e.occurredAt ? String(e.occurredAt).slice(5, 16).replace('T', ' ') : '';
+    const isPlus = e.type === 'income';
+    const needConv = e.currency && e.currency !== baseCur;
+    const convVal = needConv ? convertClientAmount(e.amount, e.currency, baseCur, rates) : null;
+    const prodBadge =
+      lgState.scope === 'all' && e.productId && prodMap.has(e.productId)
+        ? `<span class="lg-prod-tag">${esc(prodMap.get(e.productId).slice(0, 10))}</span>`
+        : '';
+    const ordBadge = e.orderNo ? `<span class="lg-ord-tag">#${esc(e.orderNo)}</span>` : '';
+
+    li.innerHTML = `
+      <span class="lg-date">${esc(dateStr)}</span>
+      <span class="lg-type-tag t-${esc(e.type)}">${esc(label(e.type))}</span>
+      <span class="lg-note-cell">
+        ${prodBadge}${ordBadge}
+        <span class="lg-note-main">${esc(e.note || label(e.type))}</span>
+      </span>
+      <span class="lg-amt-cell">
+        <span class="amt ${isPlus ? 'plus' : 'minus'}">${isPlus ? '+' : '-'}${fmtMoney(e.amount)} ${esc(e.currency)}</span>
+        ${convVal !== null ? `<span class="lg-amt-conv">≈ ${fmtMoney(convVal)} ${esc(baseCur)}</span>` : ''}
+      </span>
+      <button class="lg-del-btn" type="button" title="删除此笔（6秒内可撤销）">×</button>`;
+
+    li.querySelector('.lg-del-btn').onclick = async () => {
+      await api(`/api/ledger/${e.id}`, { method: 'DELETE' });
+      await loadLedger();
+      toast(`已删除「${label(e.type)} ${e.amount} ${e.currency}」`, async () => {
+        await api(`/api/ledger/${e.id}/restore`, { method: 'POST' });
+        await loadLedger();
+      });
+    };
     ul.appendChild(li);
   }
 }
 
-const TYPES = { income: '收入', cost: '成本', fee: '平台费', shipping: '运费', ads: '广告', refund: '退款' };
-const label = (t) => TYPES[t] || t;
+function renderReviewPanes(s, conv) {
+  const bCard = $('#lgBreakdownCard');
+  const mCard = $('#lgProductMatrix');
+  if (!bCard || !mCard) return;
+
+  const cur = conv.baseCurrency || lgState.baseCurrency;
+  const b = conv.breakdown || {};
+  const r = conv.ratios || {};
+  const rows = [
+    { key: 'cost', name: '商品采购成本 (COGS)', val: b.cost || 0, pct: r.cost || 0, bench: '参考线 ≤ 35%', warn: (r.cost || 0) > 40 },
+    { key: 'shipping', name: '国际头尾程运费', val: b.shipping || 0, pct: r.shipping || 0, bench: '参考线 ≤ 20%', warn: (r.shipping || 0) > 22 },
+    { key: 'duty', name: '海关关税与清关费', val: b.duty || 0, pct: r.duty || 0, bench: '参考线 ≤ 15%', warn: (r.duty || 0) > 15 },
+    { key: 'fee', name: '电商平台佣金手续费', val: b.fee || 0, pct: r.fee || 0, bench: '通常 8%–15%', warn: (r.fee || 0) > 18 },
+    { key: 'ads', name: '站内外广告投流 (Ads)', val: b.ads || 0, pct: r.ads || 0, bench: '参考线 ≤ 20%', warn: (r.ads || 0) > 25 },
+    { key: 'refund', name: '退货退款与拒付损耗', val: b.refund || 0, pct: conv.grossIncome > 0 ? Math.round(((b.refund || 0) / conv.grossIncome) * 1000) / 10 : 0, bench: '参考线 ≤ 5%', warn: conv.grossIncome > 0 && (b.refund || 0) / conv.grossIncome > 0.06 },
+  ];
+
+  bCard.innerHTML = `
+    <div class="lg-card-head">
+      <span class="lg-card-title">跨境损益科目诊断表（P&amp;L Breakdown · ${esc(cur)}）</span>
+      <span class="lg-muted">自动对比跨境出海行业健康基准线</span>
+    </div>
+    <div class="lg-matrix-wrap">
+      <table class="lg-table">
+        <thead>
+          <tr><th>费用科目</th><th class="num">折算金额 (${esc(cur)})</th><th>占净营收比例</th><th>行业健康线</th><th>状态</th></tr>
+        </thead>
+        <tbody>
+          ${rows
+            .map(
+              (x) => `<tr>
+                <td><strong>${esc(x.name)}</strong></td>
+                <td class="num">${fmtMoney(x.val)}</td>
+                <td><span class="lg-bar-mini"><i style="width:${Math.min(100, x.pct)}%;background:${x.warn ? 'var(--bad)' : 'var(--info)'}"></i></span>${x.pct}%</td>
+                <td class="lg-muted">${esc(x.bench)}</td>
+                <td><span class="lg-badge ${x.val === 0 ? '' : x.warn ? 'warn' : 'ok'}">${x.val === 0 ? '未发生' : x.warn ? '偏高预警' : '健康'}</span></td>
+              </tr>`,
+            )
+            .join('')}
+        </tbody>
+      </table>
+    </div>`;
+
+  const byProd = Array.isArray(s.byProduct) ? s.byProduct : [];
+  mCard.innerHTML = `
+    <div class="lg-card-head">
+      <span class="lg-card-title">全店多商品横向利润复盘（点击行可切换至该商品明细）</span>
+      <span class="lg-muted">共 ${byProd.length} 个核算单元 · 统一折算 ${esc(cur)}</span>
+    </div>
+    <div class="lg-matrix-wrap">
+      <table class="lg-table">
+        <thead>
+          <tr>
+            <th>商品 / 单元</th><th>平台</th><th class="num">净营收</th><th class="num">到岸成本</th>
+            <th class="num">海关税</th><th class="num">国际运费</th><th class="num">净利润</th><th class="num">净利率</th><th>复盘诊断</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${
+            byProd.length
+              ? byProd
+                  .map(
+                    (p) => `<tr class="lg-prod-row" data-pid="${esc(p.productId || '')}">
+                      <td><strong>${esc(p.title)}</strong> <span class="lg-muted">(${p.count}笔)</span></td>
+                      <td>${esc(p.platform === 'all' ? '公共' : pf(p.platform).name)}</td>
+                      <td class="num">${fmtMoney(p.income)}</td>
+                      <td class="num">${fmtMoney(p.landedCost)}</td>
+                      <td class="num">${fmtMoney(p.duty)}</td>
+                      <td class="num">${fmtMoney(p.shipping)}</td>
+                      <td class="num ${p.profit >= 0 ? 'amt plus' : 'amt minus'}">${p.profit >= 0 ? '+' : ''}${fmtMoney(p.profit)}</td>
+                      <td class="num">${p.margin}%</td>
+                      <td><span class="lg-badge ${esc(p.tagLevel || '')}">${esc(p.tag)}</span></td>
+                    </tr>`,
+                  )
+                  .join('')
+              : '<tr><td colspan="9" class="lg-muted">暂无商品数据</td></tr>'
+          }
+        </tbody>
+      </table>
+    </div>`;
+
+  mCard.querySelectorAll('.lg-prod-row').forEach((tr) => {
+    tr.onclick = async () => {
+      const pid = tr.dataset.pid;
+      if (pid) {
+        lgState.scope = 'current';
+        lgState.view = 'overview';
+        syncLedgerViewTabs();
+        await selectProduct(pid, { keepChat: true });
+      } else {
+        lgState.scope = 'all';
+        lgState.view = 'overview';
+        syncLedgerViewTabs();
+        await loadLedger();
+      }
+    };
+  });
+
+  runLandedCalculator();
+}
+
+function runLandedCalculator() {
+  const out = $('#lgCalcResult');
+  if (!out) return;
+  const cost = Math.max(0, Number($('#cCost')?.value || 0));
+  const ship = Math.max(0, Number($('#cShip')?.value || 0));
+  const dutyPct = Math.max(0, Number($('#cDuty')?.value || 0)) / 100;
+  const feePct = Math.max(0, Number($('#cFee')?.value || 0)) / 100;
+  const adsPct = Math.max(0, Number($('#cAds')?.value || 0)) / 100;
+  const marginPct = Math.max(0, Number($('#cMargin')?.value || 0)) / 100;
+  const usdRate = lgState.usdRate > 0 ? lgState.usdRate : 7.24;
+
+  const hardBase = cost + ship;
+  const varRate = dutyPct + feePct + adsPct;
+  const totalRate = varRate + marginPct;
+
+  if (totalRate >= 0.95) {
+    out.innerHTML = `<div class="lg-calc-box" style="grid-column:1/-1;color:var(--bad)">税率 + 佣金 + 广告 + 目标净利率之和已达 ${Math.round(totalRate * 100)}%，超过 95% 无法反推合理售价，请下调费率或目标利润率。</div>`;
+    return;
+  }
+
+  const targetPriceCNY = hardBase / (1 - totalRate);
+  const targetPriceUSD = targetPriceCNY / usdRate;
+  const breakevenCNY = hardBase / Math.max(0.05, 1 - varRate);
+  const breakevenUSD = breakevenCNY / usdRate;
+  const estDutyCNY = targetPriceCNY * dutyPct;
+  const landedCNY = hardBase + estDutyCNY;
+  const unitProfitCNY = targetPriceCNY * marginPct;
+
+  out.innerHTML = `
+    <div class="lg-calc-box">
+      <div class="k">预估单件关税</div>
+      <div class="v">¥${fmtMoney(estDutyCNY)}</div>
+      <div class="s">约 $${fmtMoney(estDutyCNY / usdRate)} USD</div>
+    </div>
+    <div class="lg-calc-box">
+      <div class="k">单件到岸成本 (含税运)</div>
+      <div class="v">¥${fmtMoney(landedCNY)}</div>
+      <div class="s">采购+运费+关税</div>
+    </div>
+    <div class="lg-calc-box">
+      <div class="k">盈亏平衡保本底价</div>
+      <div class="v">$${fmtMoney(breakevenUSD)}</div>
+      <div class="s">折合 ¥${fmtMoney(breakevenCNY)}（0 利润线）</div>
+    </div>
+    <div class="lg-calc-box highlight">
+      <div class="k">建议定价（保 ${Math.round(marginPct * 100)}% 净利）</div>
+      <div class="v">$${fmtMoney(targetPriceUSD)}</div>
+      <div class="s">¥${fmtMoney(targetPriceCNY)} · 单件赚 ¥${fmtMoney(unitProfitCNY)}</div>
+    </div>`;
+}
+
+function syncLedgerViewTabs() {
+  $('#lgViewOverview')?.classList.toggle('active', lgState.view === 'overview');
+  $('#lgViewReview')?.classList.toggle('active', lgState.view === 'review');
+  $('#lgPaneOverview')?.classList.toggle('hidden', lgState.view !== 'overview');
+  $('#lgPaneReview')?.classList.toggle('hidden', lgState.view !== 'review');
+}
+
+function resetLedgerAiWelcome() {
+  const log = $('#lgAiLog');
+  if (!log) return;
+  lgState.aiHistory = [];
+  log.innerHTML = '';
+  appendLedgerAiMessage('assistant', {
+    reply:
+      '你好！我是 **算盘 · AI 财务管家**。\n你可以直接用大白话报账（我会自动识别**采购成本、国际运费、海关关税、平台佣金、广告与回款**并拆成多币种凭证），也可以随时点上方胶囊让我帮你做**利润漏点诊断与关税调价测算**。',
+    insights: [],
+    draftEntries: [],
+  });
+}
+
+function appendLedgerAiMessage(role, payload) {
+  const log = $('#lgAiLog');
+  if (!log) return;
+  const wrap = document.createElement('div');
+  wrap.className = `lg-ai-msg ${role}`;
+
+  if (role === 'user') {
+    wrap.innerHTML = `<div class="lg-ai-bubble">${formatRichParagraphs(payload)}</div>`;
+    log.appendChild(wrap);
+    log.scrollTop = log.scrollHeight;
+    return wrap;
+  }
+
+  const bubbleHtml = `<div class="lg-ai-bubble">${formatRichParagraphs(payload.reply || '')}</div>`;
+  const insights = Array.isArray(payload.insights) ? payload.insights : [];
+  const insightsHtml = insights.length
+    ? `<div class="lg-insights">${insights
+        .map(
+          (x) => `<div class="lg-insight ${esc(x.level || 'ok')}">
+            <strong>${esc(x.title)}</strong>
+            <span>${esc(x.detail || '')}</span>
+          </div>`,
+        )
+        .join('')}</div>`
+    : '';
+
+  wrap.innerHTML = bubbleHtml + insightsHtml;
+
+  const drafts = Array.isArray(payload.draftEntries) ? payload.draftEntries.slice() : [];
+  if (drafts.length) {
+    const card = document.createElement('div');
+    card.className = 'lg-draft-card';
+    const renderDraftCard = () => {
+      if (!drafts.length) {
+        card.innerHTML = '<span class="lg-muted">已清空草稿凭证。</span>';
+        return;
+      }
+      card.innerHTML = `
+        <div class="lg-draft-head">
+          <span>待确认入账凭证（${drafts.length} 笔）</span>
+          <span class="lg-muted">${state.current && lgState.scope === 'current' ? esc(state.current.title.slice(0, 10)) : '全店总账'}</span>
+        </div>
+        <ul class="lg-draft-list">
+          ${drafts
+            .map(
+              (d, idx) => `<li>
+                <span class="lg-type-tag t-${esc(d.type)}">${esc(label(d.type))}</span>
+                <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(d.note || label(d.type))}</span>
+                <strong class="${d.type === 'income' ? 'amt plus' : 'amt minus'}">${d.type === 'income' ? '+' : '-'}${fmtMoney(d.amount)} ${esc(d.currency)}</strong>
+                <button class="lg-del-btn" data-didx="${idx}" type="button" title="剔除此条">×</button>
+              </li>`,
+            )
+            .join('')}
+        </ul>
+        <div class="lg-draft-foot">
+          <button class="btn-primary lg-btn-sm" data-action="commit" type="button">确认入账 (${drafts.length} 笔)</button>
+        </div>`;
+
+      card.querySelectorAll('[data-didx]').forEach((btn) => {
+        btn.onclick = () => {
+          drafts.splice(Number(btn.dataset.didx), 1);
+          renderDraftCard();
+        };
+      });
+
+      const commitBtn = card.querySelector('[data-action="commit"]');
+      if (commitBtn) {
+        commitBtn.onclick = async () => {
+          commitBtn.disabled = true;
+          commitBtn.textContent = '入账中…';
+          try {
+            const pid = effectiveLedgerProductId();
+            const res = await api('/api/ledger', {
+              method: 'POST',
+              body: { productId: pid, entries: drafts },
+            });
+            card.innerHTML = `<div class="lg-muted" style="color:var(--ok);font-weight:700">✓ 已成功写入 ${(res.items || drafts).length} 笔账目，左侧损益看板已实时更新。</div>`;
+            await loadLedger();
+          } catch (err) {
+            commitBtn.disabled = false;
+            commitBtn.textContent = `重试入账 (${drafts.length} 笔)`;
+            toast(`入账失败：${err.message}`);
+          }
+        };
+      }
+    };
+    renderDraftCard();
+    wrap.appendChild(card);
+  }
+
+  log.appendChild(wrap);
+  log.scrollTop = log.scrollHeight;
+  return wrap;
+}
+
+async function sendLedgerAi(text) {
+  const clean = String(text || '').trim();
+  if (!clean) return;
+  const input = $('#lgAiInput');
+  const sendBtn = $('#btnLgAiSend');
+  if (input) input.value = '';
+  appendLedgerAiMessage('user', clean);
+
+  const loadingEl = appendLedgerAiMessage('assistant', { reply: '算盘正在核算账目与汇率…' });
+  if (sendBtn) sendBtn.disabled = true;
+
+  try {
+    const pid = effectiveLedgerProductId();
+    const res = await api('/api/ledger/ai', {
+      method: 'POST',
+      body: {
+        productId: pid,
+        message: clean,
+        baseCurrency: lgState.baseCurrency,
+        fx: lgState.usdRate > 0 ? `USD:${lgState.usdRate}` : undefined,
+        history: lgState.aiHistory.slice(-6),
+      },
+    });
+    loadingEl?.remove();
+    appendLedgerAiMessage('assistant', res);
+    lgState.aiHistory.push({ role: 'user', content: clean }, { role: 'assistant', content: res.reply || '' });
+
+    const badge = $('#lgAiBadge');
+    if (badge) {
+      badge.className = res.mode === 'live' ? 'chip-state on' : 'chip-state off';
+      badge.textContent = res.mode === 'live' ? `DeepSeek · ${res.model || '在线'}` : '智能规则引擎';
+    }
+  } catch (err) {
+    loadingEl?.remove();
+    appendLedgerAiMessage('assistant', { reply: `核算请求出错：${err.message}` });
+  } finally {
+    if (sendBtn) sendBtn.disabled = false;
+  }
+}
+
+function exportLedgerCSV() {
+  const items = lgState.lastData?.items || [];
+  if (!items.length) {
+    toast('当前没有可导出的账目流水');
+    return;
+  }
+  const prodMap = new Map((state.products || []).map((p) => [p.id, p.title]));
+  const header = ['时间', '账目ID', '归属商品', '科目类型', '收支方向', '原币金额', '币种', '单号/批次', '备注'];
+  const csvEsc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [
+    header.map(csvEsc).join(','),
+    ...items.map((e) =>
+      [
+        e.occurredAt || '',
+        e.id,
+        e.productId ? prodMap.get(e.productId) || e.productId : '全店公共',
+        label(e.type),
+        e.type === 'income' ? '收入' : '支出',
+        e.amount,
+        e.currency,
+        e.orderNo || '',
+        e.note || '',
+      ]
+        .map(csvEsc)
+        .join(','),
+    ),
+  ];
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `渡口跨境账本_${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast(`已导出 ${items.length} 条跨境账目 CSV`);
+}
+
+function bindLedgerEvents() {
+  $('#lgScopeCur')?.addEventListener('click', () => {
+    if (!state.current) {
+      toast('请先在顶栏选择一个商品，或新建商品后再查看单品账本');
+      return;
+    }
+    lgState.scope = 'current';
+    loadLedger();
+  });
+  $('#lgScopeAll')?.addEventListener('click', () => {
+    lgState.scope = 'all';
+    loadLedger();
+  });
+  $('#lgViewOverview')?.addEventListener('click', () => {
+    lgState.view = 'overview';
+    syncLedgerViewTabs();
+  });
+  $('#lgViewReview')?.addEventListener('click', () => {
+    lgState.view = 'review';
+    syncLedgerViewTabs();
+    runLandedCalculator();
+  });
+  $('#lgBaseCur')?.addEventListener('change', (e) => {
+    lgState.baseCurrency = e.target.value;
+    loadLedger();
+  });
+  $('#lgUsdRate')?.addEventListener('change', (e) => {
+    const val = Number(e.target.value);
+    if (val > 0) {
+      lgState.usdRate = val;
+      loadLedger();
+    }
+  });
+  $('#btnLedgerExport')?.addEventListener('click', exportLedgerCSV);
+
+  $('#lgFilterRow')?.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-ltype]');
+    if (!btn) return;
+    lgState.filterType = btn.dataset.ltype || '';
+    $$('#lgFilterRow .chip').forEach((c) => c.classList.toggle('on', c === btn));
+    loadLedger();
+  });
+
+  let searchTimer = null;
+  $('#lgSearch')?.addEventListener('input', (e) => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      lgState.search = e.target.value.trim();
+      loadLedger();
+    }, 220);
+  });
+
+  ['#cCost', '#cShip', '#cDuty', '#cFee', '#cAds', '#cMargin'].forEach((sel) => {
+    $(sel)?.addEventListener('input', runLandedCalculator);
+  });
+
+  $('#btnCalcAskAi')?.addEventListener('click', () => {
+    const msg = `请评估这组单品定价模型：单件采购 ${$('#cCost').value} CNY，国际运费 ${$('#cShip').value} CNY，海关关税率 ${$('#cDuty').value}%，平台佣金 ${$('#cFee').value}%，广告费率 ${$('#cAds').value}%，目标净利率 ${$('#cMargin').value}%。有什么降本或防亏损建议？`;
+    sendLedgerAi(msg);
+  });
+
+  document.querySelector('.lg-ai-quick')?.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('.lg-qchip');
+    if (!btn) return;
+    if (btn.dataset.fill) {
+      const inp = $('#lgAiInput');
+      if (inp) {
+        inp.value = btn.dataset.fill;
+        inp.focus();
+      }
+      return;
+    }
+    if (btn.dataset.q) sendLedgerAi(btn.dataset.q);
+  });
+
+  $('#btnLgAiSend')?.addEventListener('click', () => sendLedgerAi($('#lgAiInput')?.value));
+  $('#lgAiInput')?.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' && !ev.shiftKey) {
+      ev.preventDefault();
+      sendLedgerAi($('#lgAiInput')?.value);
+    }
+  });
+  $('#lgAiClear')?.addEventListener('click', resetLedgerAiWelcome);
+}
+bindLedgerEvents();
 
 /* ---------------- 接口面板 ---------------- */
 
@@ -2006,8 +2674,10 @@ const ENDPOINTS = [
   ['POST', '/api/uploads', '上传素材（原图/多视角实拍）'],
   ['POST', '/api/jobs', '建任务 analyze/visual/image/detail/copy/video'],
   ['GET', '/api/jobs/:id', '查任务进度'],
-  ['POST', '/api/ledger', '记一笔'],
-  ['GET', '/api/ledger', '账目 + 汇总'],
+  ['POST', '/api/ledger', '记一笔 / 批量入账（含海关税 duty）'],
+  ['GET', '/api/ledger', '跨境损益汇总 + 本位币折算 + 多品复盘'],
+  ['DELETE', '/api/ledger/:id', '软删账目（可撤销）'],
+  ['POST', '/api/ledger/ai', '算盘 AI 财务管家（DeepSeek 拆单与复盘）'],
 ];
 
 function renderEndpoints() {
@@ -2634,12 +3304,33 @@ $('#btnVideo').onclick = async () => {
 };
 
 $('#btnLedger').onclick = async () => {
-  await ensureProduct('');
   const amount = Number($('#lAmount').value);
-  if (!amount) return alert('填个金额');
-  await api('/api/ledger', { method: 'POST', body: { productId: state.current.id, type: $('#lType').value, amount, note: $('#lNote').value.trim() } });
-  $('#lAmount').value = $('#lNote').value = '';
-  loadLedger();
+  if (!amount || amount <= 0) {
+    toast('请输入大于 0 的有效金额');
+    return;
+  }
+  if (lgState.scope === 'current' && !state.current) {
+    await ensureProduct('');
+  }
+  const pid = effectiveLedgerProductId();
+  const currency = $('#lCurrency')?.value || 'CNY';
+  const orderNo = $('#lOrderNo')?.value.trim() || '';
+  await api('/api/ledger', {
+    method: 'POST',
+    body: {
+      productId: pid,
+      type: $('#lType').value,
+      amount,
+      currency,
+      orderNo,
+      note: $('#lNote').value.trim(),
+    },
+  });
+  $('#lAmount').value = '';
+  $('#lNote').value = '';
+  if ($('#lOrderNo')) $('#lOrderNo').value = '';
+  await loadLedger();
+  toast(`已记入：${label($('#lType').value)} ${amount} ${currency}`);
 };
 
 $('#btnPing').onclick = pingAll;
@@ -2746,6 +3437,16 @@ async function loadMeta() {
   try {
     const { providers, markets } = await api('/api/meta');
     fillMarkets(markets);
+    const textCap = (providers.caps || []).find((c) => c.name === 'text');
+    const aiBadge = $('#lgAiBadge');
+    if (aiBadge) {
+      const isLive = !providers.mock && textCap?.configured;
+      aiBadge.className = isLive ? 'chip-state on' : 'chip-state off';
+      aiBadge.textContent = isLive ? `DeepSeek · ${textCap.model || '已接'}` : '智能规则引擎';
+      aiBadge.title = isLive
+        ? `当前直连 ${textCap.baseUrl} (${textCap.model})`
+        : '在 .env 中设置 AI_MOCK=0 并填入 TEXT_API_KEY 即可直连 DeepSeek';
+    }
     box.innerHTML = providers.caps
       .map((c) => {
         const state = providers.mock
