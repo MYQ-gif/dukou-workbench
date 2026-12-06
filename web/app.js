@@ -353,7 +353,7 @@ function whAssets() {
   return {
     base: assets.filter((a) => a.kind === 'refined' || a.kind === 'angle' || a.kind === 'angle_real'),
     uploads: assets.filter((a) => a.kind === 'upload' || a.kind === 'angle_real'),
-    images: assets.filter((a) => ['main', 'display', 'marketing', 'mockup', 'detail', 'sub'].includes(a.kind)),
+    images: assets.filter((a) => ['main', 'display', 'marketing', 'mockup', 'detail', 'sub', 'tweak'].includes(a.kind)),
     copies: assets.filter((a) => a.kind === 'copy'),
     content: assets.filter((a) => ['faq', 'anchor', 'keyword_layer'].includes(a.kind)),
     inquiry: assets.filter((a) => ['inquiry', 'reply'].includes(a.kind)),
@@ -1203,7 +1203,7 @@ function askDirectorBrief({ title, thumb, analysis, spec, initialMode }) {
     logoHint.textContent = '正在上传 Logo…';
     try {
       const a = await uploadFile(f, { kind: 'brand_logo' });
-      brandLogo.assetId = a?.id || a?.asset?.id || '';
+      brandLogo.assetId = a?.assetId || a?.id || a?.asset?.id || '';
       brandLogo.url = a?.url || a?.asset?.url || '';
       if (brandLogo.url && logoPreview) {
         logoPreview.src = brandLogo.url;
@@ -1232,7 +1232,7 @@ function askDirectorBrief({ title, thumb, analysis, spec, initialMode }) {
       for (const f of files) {
         if (certAssetIds.length >= 3) break;
         const a = await uploadFile(f, { kind: 'cert' });
-        const id = a?.id || a?.asset?.id || '';
+        const id = a?.assetId || a?.id || a?.asset?.id || '';
         const url = a?.url || a?.asset?.url || '';
         if (!id) continue;
         certAssetIds.push(id);
@@ -1292,7 +1292,8 @@ function askDirectorBrief({ title, thumb, analysis, spec, initialMode }) {
         .map((s) => s.trim())
         .filter(Boolean)
         .slice(0, 3);
-      const brandName = String(brandInput?.value || '').trim().slice(0, 30);
+      const rawBrand = String(brandInput?.value || '').trim().slice(0, 30);
+      const brandName = /^(无|没有|暂无|无品牌|白牌|不填|跳过|none|n\/a|na|null|-|—)$/i.test(rawBrand) ? '' : rawBrand;
       const productName = String(productNameInput?.value || '').trim().slice(0, 40);
       const detailSpecs = [...el.querySelectorAll('[data-spec-key]')]
         .map((inp) => ({ label: inp.dataset.specLabel || '', value: String(inp.value || '').trim() }))
@@ -1404,13 +1405,13 @@ async function runStageOneAnalyze(askText) {
 /** 阶段二第一步：建立并持久化锁定「精修底图 + 一致性视角」双素材库 */
 async function runPrepare(brief, opts = {}) {
   if (!state.current) return null;
-  // ⚡ 省图直出：跳过新品 2 张基底精修，直接用上传原图生图（底栏开关控制）
-  if (window.__dukouCostSaver?.skipPrepare) {
+  const silent = !!opts.silent;
+  // ⚡ 省图直出：仅在后台自动备料（silent）时跳过新品基底精修；若用户显式选择「产品精修图」（!silent）则必须正常执行！
+  if (silent && window.__dukouCostSaver?.skipPrepare) {
     return { skipped: true, assets: [] };
   }
   const inner = $('#chat .chat-inner');
   const pid = state.current.id;
-  const silent = !!opts.silent;
   try {
     if (brief) {
       await api(`/api/products/${pid}`, {
@@ -1587,6 +1588,11 @@ async function doClip(askText) {
     state.current = await api(`/api/products/${state.current.id}`);
     refreshMeta();
     renderWarehouse();
+    state.lastUpload = null;
+    state.lastUploadPreview = null;
+    state.uploads = [];
+    $('#attachInfo').textContent = '未附图片';
+    renderTray();
   } catch (e) {
     box.done();
     say(inner, 'ai', `<p class="err">出视频失败：${esc(e.message)}</p>`);
@@ -1681,6 +1687,11 @@ async function doGeo(askText) {
     state.current = await api(`/api/products/${state.current.id}`);
     refreshMeta();
     renderWarehouse();
+    state.lastUpload = null;
+    state.lastUploadPreview = null;
+    state.uploads = [];
+    $('#attachInfo').textContent = '未附图片';
+    renderTray();
   } catch (e) {
     box.done();
     say(inner, 'ai', `<p class="err">做内容资产失败：${esc(e.message)}</p>`);
@@ -1765,7 +1776,7 @@ function askDetailAddonCard({ initialCount = 6, initialStyle = 'auto', existingC
       for (const f of files) {
         if (certIds.length >= 3) break;
         const a = await uploadFile(f, { kind: 'cert' });
-        const id = a?.id || a?.asset?.id || '';
+        const id = a?.assetId || a?.id || a?.asset?.id || '';
         const url = a?.url || a?.asset?.url || '';
         if (!id) continue;
         certIds.push(id);
@@ -1855,8 +1866,12 @@ async function doDetail(askText, opts = {}) {
   const barCnt = Number($('#imgCount')?.value);
   let detailCount = opts.count || parsedCnt || (barCnt >= 3 && barCnt <= 8 ? barCnt : state.current?.brief?.detailCount || 6);
   let stylePreset = opts.stylePreset || $('#stylePreset')?.value || state.current?.brief?.stylePreset || 'auto';
-  let certAssetIds = Array.isArray(state.current?.brief?.certAssetIds) ? [...state.current.brief.certAssetIds] : [];
-  let certNote = String(state.current?.brief?.certNote || '');
+  let certAssetIds = Array.isArray(opts.certAssetIds)
+    ? [...opts.certAssetIds]
+    : Array.isArray(state.current?.brief?.certAssetIds)
+    ? [...state.current.brief.certAssetIds]
+    : [];
+  let certNote = String(opts.certNote ?? state.current?.brief?.certNote ?? '');
 
   // 用户选择详情页时（非刚在首次导演卡里填过详情区块），主动询问屏数与是否额外添加营业执照/证书
   if (!opts.skipDetailAsk) {
@@ -1918,6 +1933,11 @@ async function doDetail(askText, opts = {}) {
     });
     refreshMeta();
     renderWarehouse();
+    state.lastUpload = null;
+    state.lastUploadPreview = null;
+    state.uploads = [];
+    $('#attachInfo').textContent = '未附图片';
+    renderTray();
   } catch (e) {
     box.done();
     say(inner, 'ai', `<p class="err">出详情页失败：${esc(e.message)}</p>`);
@@ -1956,6 +1976,11 @@ async function doInquiry(rawText) {
     state.current = await api(`/api/products/${state.current.id}`);
     refreshMeta();
     renderWarehouse();
+    state.lastUpload = null;
+    state.lastUploadPreview = null;
+    state.uploads = [];
+    $('#attachInfo').textContent = '未附图片';
+    renderTray();
   } catch (e) {
     box.done();
     say(inner, 'ai', `<p class="err">解析失败：${esc(e.message)}</p>`);
@@ -2342,7 +2367,7 @@ function askTurnClarificationCard({ askText, initialMode, missing = [], styleInT
       for (const f of files) {
         if (certIds.length >= 3) break;
         const a = await uploadFile(f, { kind: 'cert' });
-        const id = a?.id || a?.asset?.id || '';
+        const id = a?.assetId || a?.id || a?.asset?.id || '';
         const url = a?.url || a?.asset?.url || '';
         if (!id) continue;
         certIds.push(id);
@@ -2488,7 +2513,7 @@ async function runDirectorWorkflow(askText) {
 
   const inner = $('#chat .chat-inner');
   const p = state.current;
-  const hasBaseAssets = whAssets().base.length > 0;
+  const hasBaseAssets = whAssets().base.length > 0 || (Boolean(window.__dukouCostSaver?.skipPrepare) && whAssets().uploads.length > 0);
   const alreadyConfirmed = Boolean(p?.brief?.askedAt);
 
   // 同产品已确认且基底素材已锁定：每次发消息都检查是否有不明确项，有则再问一遍
@@ -2560,8 +2585,10 @@ async function runDirectorWorkflow(askText) {
     template: confirmed.mode,
     needModel: confirmed.needModel,
     brief: confirmed.brief,
-    count: confirmed.mode === 'detail' ? confirmed.detailCount : undefined,
+    count: confirmed.mode === 'detail' ? confirmed.detailCount : parseAskedNormalCount(text) || undefined,
     stylePreset: confirmed.stylePreset,
+    certAssetIds: confirmed.brief?.certAssetIds,
+    certNote: confirmed.brief?.certNote,
     skipDetailAsk: confirmed.mode === 'detail',
     silent: true,
   });

@@ -198,9 +198,12 @@
         })
       });
       const data = await res.json().catch(() => ({}));
+      if (res.status === 401 && data?.error?.code === "AUTH_REQUIRED") {
+        window.__dukouShowAuthGate?.();
+      }
       if (!res.ok || !data.jobId) throw new Error(data?.error?.message || `微调任务创建失败 (${res.status})`);
 
-      for (let i = 0; i < 90; i++) {
+      for (let i = 0; i < 180; i++) {
         await new Promise((r) => setTimeout(r, 1000));
         const jRes = await fetch(`/api/jobs/${data.jobId}`);
         const job = await jRes.json().catch(() => ({}));
@@ -217,6 +220,11 @@
               <p style="margin:0 0 8px;">已完成微调（点击图片可继续预览或二次微调）：</p>
               <div class="shots">${assets.map((a) => `<figure><img src="${esc(a.url)}" alt=""><figcaption>微调结果</figcaption></figure>`).join("")}</div>
             `;
+          }
+          const whCnt = document.getElementById("whCount");
+          if (whCnt && Array.isArray(prod.assets)) {
+            const imgCount = prod.assets.filter((a) => !a.deletedAt && ["main", "display", "marketing", "mockup", "detail", "sub", "tweak"].includes(a.kind)).length;
+            whCnt.textContent = String(imgCount);
           }
           if (scroller) scroller.scrollTop = scroller.scrollHeight;
           return;
