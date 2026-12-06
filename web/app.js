@@ -56,6 +56,9 @@ async function api(path, { method = 'GET', body, headers } = {}) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (res.status === 401 && data?.error?.code === 'AUTH_REQUIRED') {
+      window.__dukouShowAuthGate?.();
+    }
     const err = new Error(formatHttpError(res, data));
     err.status = res.status;
     err.code = data?.error?.code;
@@ -67,7 +70,18 @@ async function api(path, { method = 'GET', body, headers } = {}) {
 /* ---------------- 商品 ---------------- */
 
 async function loadProducts(preferId) {
-  const { items } = await api('/api/products?limit=50');
+  let items = [];
+  try {
+    const res = await api('/api/products?limit=50');
+    items = res.items || [];
+  } catch (err) {
+    if (err.status === 401) {
+      state.products = [];
+      state.current = null;
+      return;
+    }
+    throw err;
+  }
   state.products = items;
   // 清理已不存在商品的本地残留对话缓存
   try {

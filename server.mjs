@@ -91,6 +91,34 @@ const MEDIA_EXT = {
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 fs.mkdirSync(TMP_DIR, { recursive: true });
+zhihuOAuth.init(DATA_DIR);
+
+/* ---------------- 多用户身份与权限隔离 ---------------- */
+
+function resolveActor(req) {
+  const authRequired = zhihuOAuth.isAuthRequired(req);
+  const sess = zhihuOAuth.getSession(req);
+  return {
+    authRequired,
+    loggedIn: Boolean(sess),
+    userId: sess ? sess.userId : authRequired ? null : 'local',
+    displayName: sess?.displayName || '',
+  };
+}
+
+function ownerMatches(record, actor) {
+  if (!record) return false;
+  if (actor.authRequired) return Boolean(actor.userId && record.userId === actor.userId);
+  return !record.userId || record.userId === 'local' || record.userId === actor.userId;
+}
+
+function requireAuth(res, actor) {
+  if (actor.authRequired && !actor.loggedIn) {
+    fail(res, 401, 'AUTH_REQUIRED', '请先使用知乎账号登录后再使用渡口');
+    return false;
+  }
+  return true;
+}
 
 /* ---------------- 存储（原子落盘） ---------------- */
 
@@ -334,12 +362,16 @@ const server = http.createServer(async (req, res) => {
     }
 
     /* ---- 1a. 知乎 OAuth 2.0 授权登录 ---- */
+    const actor = resolveActor(req);
     if (m === 'GET' && p === '/api/auth/zhihu/status') {
       const cfg = zhihuOAuth.getConfig(req);
       const sess = zhihuOAuth.getSession(req);
       return send(res, 200, {
         configured: cfg.configured,
+        authRequired: actor.authRequired,
         loggedIn: Boolean(sess),
+        userId: sess ? sess.userId : null,
+        displayName: sess ? sess.displayName : '',
         callbackUrl: cfg.redirectUri,
         expiresAt: sess ? sess.expiresAt : null,
       });
@@ -365,7 +397,9 @@ const server = http.createServer(async (req, res) => {
       try {
         const result = await zhihuOAuth.exchangeAuthorizationCode(code, req);
         res.writeHead(302, {
-          'set-cookie': zhihuOAuth.makeSessionCookie(result.sid, {
+          'set-cookie': zhihuOAuth.makeAuthCookies({
+            sid: result.sid,
+            userId: result.userId,
             maxAgeSec: result.ttlSec,
             isHttps: result.isHttps,
           }),
@@ -409,9 +443,13 @@ const server = http.createServer(async (req, res) => {
       if (process.env.IMAGE_MODEL) pushModel(process.env.IMAGE_MODEL, '默认模型');
       if (process.env.IMAGE_MODEL_PRO) pushModel(process.env.IMAGE_MODEL_PRO, '🏆 路演旗舰');
 
+      const myProducts = actor.authRequired && !actor.loggedIn ? [] : db.products.filter((x) => ownerMatches(x, actor));
+      const myAssets = actor.authRequired && !actor.loggedIn ? [] : db.assets.filter((x) => ownerMatches(x, actor));
+      const myJobs = actor.authRequired && !actor.loggedIn ? [] : db.jobs.filter((x) => ownerMatches(x, actor));
+
       return send(res, 200, {
         version: VERSION,
-        counts: { products: db.products.length, assets: db.assets.length, jobs: db.jobs.length },
+        counts: { products: myProducts.length, assets: myAssets.length, jobs: myJobs.length },
         providers: providerStatus(),
         mockCaps: String(process.env.MOCK_CAPS || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean),
         markets: visual.MARKETS.map((x) => ({ id: x.id, label: x.label, lang: x.lang })),
@@ -423,6 +461,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (m === 'POST' && p === '/api/meta/check') {
+      if (!requireAuth(res, actor)) return;
       const gate = rl.hit(ip, 'check', rl.LIMITS.writesPerMin);
       if (!gate.ok) return tooMany(res, gate);
       const body = await readJSON(req).catch(() => ({}));
@@ -437,6 +476,7 @@ const server = http.createServer(async (req, res) => {
 
     /* ---- 2. POST /api/products ---- */
     if (m === 'POST' && p === '/api/products') {
+      if (!requireAuth(res, actor)) return;
       const gate = rl.hit(ip, 'write', rl.LIMITS.writesPerMin);
       if (!gate.ok) return tooMany(res, gate);
       const body = await readJSON(req);
@@ -445,6 +485,7 @@ const server = http.createServer(async (req, res) => {
       }
       const product = {
         id: id('p'),
+        userId: actor.userId,
         title: body.title,
         category: body.category || 'general',
         platform: body.platform || 'shopee',
@@ -464,9 +505,10 @@ const server = http.createServer(async (req, res) => {
 
     /* ---- 3. GET /api/products ---- */
     if (m === 'GET' && p === '/api/products') {
+      if (!requireAuth(res, actor)) return;
       const limit = Math.min(Number(url.searchParams.get('limit') || 20), 100);
       const cursor = url.searchParams.get('cursor');
-      let list = db.products.slice().reverse();
+      let list = db.products.filter((x) => ownerMatches(x, actor)).reverse();
       if (cursor) {
         const idx = list.findIndex((x) => x.id === cursor);
         list = idx >= 0 ? list.slice(idx + 1) : list;
@@ -479,8 +521,9 @@ const server = http.createServer(async (req, res) => {
     /* ---- 4/5. /api/products/:id ---- */
     const productMatch = p.match(/^\/api\/products\/([A-Za-z0-9_]+)$/);
     if (productMatch) {
+      if (!requireAuth(res, actor)) return;
       const product = db.products.find((x) => x.id === productMatch[1]);
-      if (!product) return fail(res, 404, 'NOT_FOUND', 'product not found');
+      if (!product || !ownerMatches(product, actor)) return fail(res, 404, 'NOT_FOUND', 'product not found');
 
       if (m === 'GET') {
         const assets = (product.assets || [])
@@ -507,6 +550,7 @@ const server = http.createServer(async (req, res) => {
 
     /* ---- 6. POST /api/uploads（流式 + 魔数校验） ---- */
     if (m === 'POST' && p === '/api/uploads') {
+      if (!requireAuth(res, actor)) return;
       const gate = rl.hit(ip, 'upload', rl.LIMITS.uploadsPerMin);
       if (!gate.ok) return tooMany(res, gate);
 
@@ -554,8 +598,13 @@ const server = http.createServer(async (req, res) => {
       fs.renameSync(received.tmpFile, path.join(UPLOAD_DIR, filename)); // 校验通过才入库
 
       const productId = url.searchParams.get('productId') || null;
+      const ownerProd = productId ? db.products.find((x) => x.id === productId) : null;
+      if (productId && (!ownerProd || !ownerMatches(ownerProd, actor))) {
+        try { fs.unlinkSync(path.join(UPLOAD_DIR, filename)); } catch {}
+        return fail(res, 404, 'NOT_FOUND', 'product not found');
+      }
       const reqKind = url.searchParams.get('kind') || req.headers['x-asset-kind'] || 'upload';
-      const kind = ['upload', 'angle_real'].includes(reqKind) ? reqKind : 'upload';
+      const kind = ['upload', 'angle_real', 'cert', 'brand_logo'].includes(reqKind) ? reqKind : 'upload';
       const angle = url.searchParams.get('angle') || null;
       // 原始文件名：前端一直在发 x-filename，之前服务端从没读过，白白丢了
       let originalName = null;
@@ -567,6 +616,7 @@ const server = http.createServer(async (req, res) => {
 
       const asset = {
         id: assetId,
+        userId: actor.userId,
         productId,
         kind,
         url: `/files/${filename}`,
@@ -581,30 +631,31 @@ const server = http.createServer(async (req, res) => {
         createdAt: nowISO(),
       };
       db.assets.push(asset);
-      if (productId) {
-        const product = db.products.find((x) => x.id === productId);
-        if (product) {
-          product.assets = product.assets || [];
-          product.assets.push(asset.id);
-          product.updatedAt = nowISO();
-        }
+      if (ownerProd) {
+        ownerProd.assets = ownerProd.assets || [];
+        ownerProd.assets.push(asset.id);
+        ownerProd.updatedAt = nowISO();
       }
       persist();
-      return send(res, 201, { assetId: asset.id, url: asset.url, kind: asset.kind, width, height });
+      return send(res, 201, { id: asset.id, assetId: asset.id, url: asset.url, kind: asset.kind, width, height });
     }
 
     /* ---- 6b. DELETE /api/assets/:id（软删，可撤销） ---- */
     const assetMatch = p.match(/^\/api\/assets\/([A-Za-z0-9_]+)$/);
     if (assetMatch) {
+      if (!requireAuth(res, actor)) return;
       if (m !== 'DELETE') return fail(res, 405, 'METHOD_NOT_ALLOWED', 'use DELETE', { allow: 'DELETE' });
       const gate = rl.hit(ip, 'write', rl.LIMITS.writesPerMin);
       if (!gate.ok) return tooMany(res, gate);
       const assetId = assetMatch[1];
       const asset = db.assets.find((a) => a.id === assetId);
-      if (!asset) return fail(res, 404, 'NOT_FOUND', 'asset not found');
+      const assetProd = asset?.productId ? db.products.find((x) => x.id === asset.productId) : null;
+      if (!asset || (!ownerMatches(asset, actor) && !ownerMatches(assetProd, actor))) {
+        return fail(res, 404, 'NOT_FOUND', 'asset not found');
+      }
       asset.deletedAt = nowISO();
       for (const product of db.products) {
-        if (!Array.isArray(product.assets)) continue;
+        if (!ownerMatches(product, actor) || !Array.isArray(product.assets)) continue;
         const before = product.assets.length;
         product.assets = product.assets.filter((x) => x !== assetId);
         if (product.assets.length !== before) product.updatedAt = nowISO();
@@ -616,14 +667,17 @@ const server = http.createServer(async (req, res) => {
     /* ---- 6c. POST /api/assets/:id/restore（撤销删除） ---- */
     const restoreMatch = p.match(/^\/api\/assets\/([A-Za-z0-9_]+)\/restore$/);
     if (restoreMatch) {
+      if (!requireAuth(res, actor)) return;
       if (m !== 'POST') return fail(res, 405, 'METHOD_NOT_ALLOWED', 'use POST', { allow: 'POST' });
       const gate = rl.hit(ip, 'write', rl.LIMITS.writesPerMin);
       if (!gate.ok) return tooMany(res, gate);
       const asset = db.assets.find((a) => a.id === restoreMatch[1]);
-      if (!asset) return fail(res, 404, 'NOT_FOUND', 'asset not found');
+      const product = asset?.productId ? db.products.find((x) => x.id === asset.productId) : null;
+      if (!asset || (!ownerMatches(asset, actor) && !ownerMatches(product, actor))) {
+        return fail(res, 404, 'NOT_FOUND', 'asset not found');
+      }
       delete asset.deletedAt;
-      const product = db.products.find((x) => x.id === asset.productId);
-      if (product) {
+      if (product && ownerMatches(product, actor)) {
         product.assets = product.assets || [];
         if (!product.assets.includes(asset.id)) product.assets.push(asset.id);
         product.updatedAt = nowISO();
@@ -634,6 +688,7 @@ const server = http.createServer(async (req, res) => {
 
     /* ---- 7. POST /api/jobs ---- */
     if (m === 'POST' && p === '/api/jobs') {
+      if (!requireAuth(res, actor)) return;
       const gate = rl.hit(ip, 'jobs', rl.LIMITS.jobsPerMin);
       if (!gate.ok) return tooMany(res, gate);
 
@@ -642,7 +697,8 @@ const server = http.createServer(async (req, res) => {
       if (!JOB_TYPES.includes(type)) {
         return fail(res, 400, 'BAD_REQUEST', `type must be ${JOB_TYPES.join('|')}`);
       }
-      if (!body.productId || !db.products.find((x) => x.id === body.productId)) {
+      const targetProduct = body.productId ? db.products.find((x) => x.id === body.productId) : null;
+      if (!targetProduct || !ownerMatches(targetProduct, actor)) {
         return fail(res, 400, 'BAD_REQUEST', 'productId is required and must exist');
       }
 
@@ -664,6 +720,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       const job = jobs.create(db, { type, productId: body.productId, params });
+      job.userId = actor.userId;
       rl.recordUsage({ type, estimate: quota.estimate, count: quota.count, mock });
       persist();
       return send(res, 202, { jobId: job.id, status: job.status });
@@ -671,21 +728,30 @@ const server = http.createServer(async (req, res) => {
 
     /* ---- 7b. GET /api/jobs（列表，阶段 1 新增） ---- */
     if (m === 'GET' && p === '/api/jobs') {
+      if (!requireAuth(res, actor)) return;
       const productId = url.searchParams.get('productId') || undefined;
       const status = url.searchParams.get('status') || undefined;
       const limit = Math.min(Number(url.searchParams.get('limit') || 50), 200);
-      return send(res, 200, { items: jobs.list(db, { productId, status, limit }) });
+      const items = jobs
+        .list(db, { productId, status, limit: 500 })
+        .filter((j) => ownerMatches(j, actor))
+        .slice(0, limit);
+      return send(res, 200, { items });
     }
 
     /* ---- 8. GET /api/jobs/:id ---- */
     const jobMatch = p.match(/^\/api\/jobs\/([A-Za-z0-9_]+)$/);
     if (m === 'GET' && jobMatch) {
+      if (!requireAuth(res, actor)) return;
       const job = jobs.get(db, jobMatch[1]);
-      if (!job) return fail(res, 404, 'NOT_FOUND', 'job not found');
+      if (!job || !ownerMatches(job, actor)) return fail(res, 404, 'NOT_FOUND', 'job not found');
       const { params, ...rest } = job;
       return send(res, 200, rest);
     }
     if (m === 'DELETE' && jobMatch) {
+      if (!requireAuth(res, actor)) return;
+      const existing = jobs.get(db, jobMatch[1]);
+      if (!existing || !ownerMatches(existing, actor)) return fail(res, 404, 'NOT_FOUND', 'job not found');
       const job = jobs.cancel(db, jobMatch[1]);
       if (!job) return fail(res, 404, 'NOT_FOUND', 'job not found');
       persist();
@@ -695,20 +761,32 @@ const server = http.createServer(async (req, res) => {
 
     /* ---- 9/10. /api/ledger ---- */
     if (p === '/api/ledger') {
+      if (!requireAuth(res, actor)) return;
       if (m === 'POST') {
         const gate = rl.hit(ip, 'write', rl.LIMITS.writesPerMin);
         if (!gate.ok) return tooMany(res, gate);
         const body = await readJSON(req);
-        const entry = ledger.add(db, body);
+        if (body.productId) {
+          const lp = db.products.find((x) => x.id === body.productId);
+          if (!lp || !ownerMatches(lp, actor)) return fail(res, 404, 'NOT_FOUND', 'product not found');
+        }
+        const entry = ledger.add(db, { ...body, userId: actor.userId });
         persist();
         return send(res, 201, entry);
       }
       if (m === 'GET') {
         const productId = url.searchParams.get('productId') || undefined;
+        if (productId) {
+          const lp = db.products.find((x) => x.id === productId);
+          if (!lp || !ownerMatches(lp, actor)) {
+            return send(res, 200, { items: [], summary: { income: 0, cost: 0, profit: 0, currency: 'CNY', byCurrency: [], mixed: false } });
+          }
+        }
         const limit = Math.min(Number(url.searchParams.get('limit') || 50), 500);
+        const uidFilter = actor.authRequired ? actor.userId : undefined;
         return send(res, 200, {
-          items: ledger.list(db, { productId, limit }),
-          summary: ledger.summary(db, { productId }),
+          items: ledger.list(db, { productId, userId: uidFilter, limit }),
+          summary: ledger.summary(db, { productId, userId: uidFilter }),
         });
       }
       return fail(res, 405, 'METHOD_NOT_ALLOWED', 'use GET or POST', { allow: 'GET, POST' });
@@ -719,13 +797,20 @@ const server = http.createServer(async (req, res) => {
       if (p.startsWith('/api/')) return fail(res, 404, 'NOT_FOUND', 'no such api');
 
       if (p.startsWith('/files/')) {
+        if (!requireAuth(res, actor)) return;
         const name = path.basename(decodeURIComponent(p.slice(7)));
         const file = path.join(UPLOAD_DIR, name);
         if (!file.startsWith(UPLOAD_DIR) || !fs.existsSync(file)) {
           return fail(res, 404, 'NOT_FOUND', 'file not found');
         }
-        // 文件名自带 assetId，内容不可变 → 可长缓存
-        return serveFile(req, res, file, 'public, max-age=31536000, immutable');
+        if (actor.authRequired) {
+          const matchedAsset = db.assets.find((a) => a.url === `/files/${name}`);
+          if (matchedAsset && !ownerMatches(matchedAsset, actor)) {
+            return fail(res, 404, 'NOT_FOUND', 'file not found');
+          }
+        }
+        // 隔离资源用 private 缓存，避免代理跨用户共享
+        return serveFile(req, res, file, actor.authRequired ? 'private, max-age=3600' : 'public, max-age=31536000, immutable');
       }
 
       const rel = p === '/' ? 'index.html' : decodeURIComponent(p.slice(1));
