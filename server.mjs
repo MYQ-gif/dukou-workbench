@@ -21,6 +21,7 @@ import * as providers from './lib/providers.mjs';
 import * as visual from './lib/visual.mjs';
 import * as store from './lib/store.mjs';
 import * as rl from './lib/ratelimit.mjs';
+import * as zhihuOAuth from './lib/zhihu-oauth.mjs';
 import { mode as aiMode, providerStatus } from './lib/ai.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -330,6 +331,61 @@ const server = http.createServer(async (req, res) => {
     /* ---- 1. health ---- */
     if (m === 'GET' && p === '/api/health') {
       return send(res, 200, { ok: true, version: VERSION, aiMode: aiMode() });
+    }
+
+    /* ---- 1a. 知乎 OAuth 2.0 授权登录 ---- */
+    if (m === 'GET' && p === '/api/auth/zhihu/status') {
+      const cfg = zhihuOAuth.getConfig(req);
+      const sess = zhihuOAuth.getSession(req);
+      return send(res, 200, {
+        configured: cfg.configured,
+        loggedIn: Boolean(sess),
+        callbackUrl: cfg.redirectUri,
+        expiresAt: sess ? sess.expiresAt : null,
+      });
+    }
+
+    if (m === 'GET' && p === '/auth/zhihu/login') {
+      const authUrl = zhihuOAuth.buildAuthorizeUrl(req);
+      if (!authUrl) {
+        res.writeHead(302, { location: '/?zhihu_auth=unconfigured#image' });
+        return res.end();
+      }
+      res.writeHead(302, { location: authUrl });
+      return res.end();
+    }
+
+    if (m === 'GET' && p === '/auth/zhihu/callback') {
+      const code = url.searchParams.get('authorization_code') || url.searchParams.get('code') || '';
+      const errParam = url.searchParams.get('error_description') || url.searchParams.get('error') || '';
+      if (errParam) {
+        res.writeHead(302, { location: `/?zhihu_auth=err&msg=${encodeURIComponent(errParam)}#image` });
+        return res.end();
+      }
+      try {
+        const result = await zhihuOAuth.exchangeAuthorizationCode(code, req);
+        res.writeHead(302, {
+          'set-cookie': zhihuOAuth.makeSessionCookie(result.sid, {
+            maxAgeSec: result.ttlSec,
+            isHttps: result.isHttps,
+          }),
+          location: '/?zhihu_auth=ok#image',
+        });
+        return res.end();
+      } catch (err) {
+        res.writeHead(302, { location: `/?zhihu_auth=err&msg=${encodeURIComponent(err.message)}#image` });
+        return res.end();
+      }
+    }
+
+    if (m === 'POST' && p === '/api/auth/zhihu/logout') {
+      const cfg = zhihuOAuth.getConfig(req);
+      zhihuOAuth.clearSession(req);
+      res.writeHead(200, {
+        'content-type': 'application/json; charset=utf-8',
+        'set-cookie': zhihuOAuth.makeSessionCookie('', { maxAgeSec: 0, isHttps: cfg.isHttps }),
+      });
+      return res.end(JSON.stringify({ ok: true }));
     }
 
     /* ---- 1b. 模型供应商状态 + 用量 ---- */
