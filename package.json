@@ -13,5 +13,8 @@
     "test": "node --test test/",
     "seed": "node scripts/seed-demo.mjs",
     "check": "node --check server.mjs && node --check lib/ai.mjs && node --check lib/jobs.mjs && node --check lib/store.mjs && node --check lib/ratelimit.mjs && node --check lib/ledger.mjs && node --check web/app.js"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0"
   }
 }

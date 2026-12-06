@@ -22,7 +22,7 @@ import * as visual from './lib/visual.mjs';
 import * as store from './lib/store.mjs';
 import * as rl from './lib/ratelimit.mjs';
 import * as zhihuOAuth from './lib/zhihu-oauth.mjs';
-import { mode as aiMode, providerStatus } from './lib/ai.mjs';
+import { mode as aiMode, providerStatus, ffmpegStatus } from './lib/ai.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // 数据目录可被环境变量覆盖：自测用独立临时目录，不碰开发机上的真实 data/
@@ -358,7 +358,8 @@ const server = http.createServer(async (req, res) => {
   try {
     /* ---- 1. health ---- */
     if (m === 'GET' && p === '/api/health') {
-      return send(res, 200, { ok: true, version: VERSION, aiMode: aiMode() });
+      const ffmpeg = await ffmpegStatus();
+      return send(res, 200, { ok: true, version: VERSION, aiMode: aiMode(), ffmpeg });
     }
 
     /* ---- 1a. 知乎 OAuth 2.0 授权登录 ---- */
