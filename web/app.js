@@ -2661,14 +2661,32 @@ $('#btnVideo').onclick = async () => {
     const result = await jobPromise(jobId);
     const rows = (result.subtitles || []).map((s) => `<tr><td class="ts">${s.start}–${s.end}s</td><td>${esc(s.text)}</td></tr>`).join('');
     const lang = result.lang || $('#vLang').value || 'en';
+    const vttTrack = result.vttUrl
+      ? `<track kind="subtitles" srclang="${esc(lang)}" label="字幕 (${esc(lang.toUpperCase())})" src="${esc(result.vttUrl)}" default>`
+      : '';
     const player = result.videoUrl
-      ? `<video class="dub-player" src="${esc(result.videoUrl)}" controls playsinline preload="metadata"></video>`
+      ? `<video class="dub-player" src="${esc(result.videoUrl)}" controls playsinline preload="metadata" crossorigin="use-credentials">${vttTrack}</video>`
       : '<p class="muted">成片未生成</p>';
     const srt = result.srtUrl
       ? `<a class="link" href="${esc(result.srtUrl)}" download="subtitles-${esc(lang)}.srt">下载字幕 .srt</a>`
       : '';
+    const vttLink = result.vttUrl
+      ? ` <span class="sep">·</span> <a class="link" href="${esc(result.vttUrl)}" download="subtitles-${esc(lang)}.vtt">下载 .vtt</a>`
+      : '';
     const note = result.note ? `<div class="muted">${esc(result.note)}</div>` : '';
-    out.innerHTML = `<h3>成片</h3>${player}${srt}${note}<h3>字幕</h3><table>${rows || '<tr><td class="muted">没有字幕</td></tr>'}</table>`;
+    out.innerHTML = `<h3>成片（带画面字幕）</h3>${player}<div style="margin:6px 0 8px;">${srt}${vttLink}</div>${note}<h3>字幕时间轴</h3><table>${rows || '<tr><td class="muted">没有字幕</td></tr>'}</table>`;
+    const vidEl = out.querySelector('video.dub-player');
+    if (vidEl) {
+      const enableTrack = () => {
+        try {
+          if (vidEl.textTracks && vidEl.textTracks.length) {
+            vidEl.textTracks[0].mode = 'showing';
+          }
+        } catch {}
+      };
+      enableTrack();
+      vidEl.addEventListener('loadedmetadata', enableTrack);
+    }
   } catch (e) {
     out.innerHTML = `<p class="err">失败：${esc(e.message)}</p>`;
   }

@@ -1402,3 +1402,12 @@ html.static *, html.static *::before, html.static *::after {
 }
 /* 输入框改成 textarea 后别撑破底栏 */
 #ask { resize: none; line-height: 1.45; max-height: 120px; }
+/* 视频成片内嵌字幕清晰高对比样式 */
+video.dub-player::cue {
+  background: rgba(12, 13, 15, 0.78);
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}

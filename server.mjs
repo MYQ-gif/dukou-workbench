@@ -804,7 +804,8 @@ const server = http.createServer(async (req, res) => {
           return fail(res, 404, 'NOT_FOUND', 'file not found');
         }
         if (actor.authRequired) {
-          const matchedAsset = db.assets.find((a) => a.url === `/files/${name}`);
+          const reqUrl = `/files/${name}`;
+          const matchedAsset = db.assets.find((a) => a.url === reqUrl || a.meta?.videoUrl === reqUrl || a.meta?.vttUrl === reqUrl);
           if (matchedAsset && !ownerMatches(matchedAsset, actor)) {
             return fail(res, 404, 'NOT_FOUND', 'file not found');
           }
@@ -857,6 +858,7 @@ const MIME = {
   '.m4a': 'audio/mp4',
   '.wav': 'audio/wav',
   '.srt': 'text/plain; charset=utf-8',
+  '.vtt': 'text/vtt; charset=utf-8',
   '.ico': 'image/x-icon',
 };
 
