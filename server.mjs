@@ -759,7 +759,56 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, rest);
     }
 
-    /* ---- 9/10. /api/ledger ---- */
+    /* ---- 9/10. /api/ledger 与跨境 AI 财务管家 ---- */
+    if (p === '/api/ledger/ai') {
+      if (!requireAuth(res, actor)) return;
+      if (m !== 'POST') return fail(res, 405, 'METHOD_NOT_ALLOWED', 'use POST', { allow: 'POST' });
+      const gate = rl.hit(ip, 'write', rl.LIMITS.writesPerMin);
+      if (!gate.ok) return tooMany(res, gate);
+      const body = await readJSON(req);
+      if (body.productId) {
+        const lp = db.products.find((x) => x.id === body.productId);
+        if (!lp || !ownerMatches(lp, actor)) return fail(res, 404, 'NOT_FOUND', 'product not found');
+      }
+      const uidFilter = actor.authRequired ? actor.userId : undefined;
+      const out = await ledger.askAssistant(db, {
+        productId: body.productId || undefined,
+        userId: uidFilter,
+        message: body.message,
+        baseCurrency: body.baseCurrency || 'CNY',
+        fx: body.fx,
+        history: body.history,
+      });
+      rl.recordUsage({ type: 'analyze', estimate: 0.01, count: 1, mock: out.mode !== 'live' });
+      return send(res, 200, out);
+    }
+
+    const ledgerRestoreMatch = p.match(/^\/api\/ledger\/([A-Za-z0-9_]+)\/restore$/);
+    if (ledgerRestoreMatch) {
+      if (!requireAuth(res, actor)) return;
+      if (m !== 'POST') return fail(res, 405, 'METHOD_NOT_ALLOWED', 'use POST', { allow: 'POST' });
+      const gate = rl.hit(ip, 'write', rl.LIMITS.writesPerMin);
+      if (!gate.ok) return tooMany(res, gate);
+      const uidFilter = actor.authRequired ? actor.userId : undefined;
+      const restored = ledger.restore(db, ledgerRestoreMatch[1], uidFilter);
+      if (!restored) return fail(res, 404, 'NOT_FOUND', 'ledger entry not found');
+      persist();
+      return send(res, 200, { restored: restored.id });
+    }
+
+    const ledgerItemMatch = p.match(/^\/api\/ledger\/([A-Za-z0-9_]+)$/);
+    if (ledgerItemMatch) {
+      if (!requireAuth(res, actor)) return;
+      if (m !== 'DELETE') return fail(res, 405, 'METHOD_NOT_ALLOWED', 'use DELETE', { allow: 'DELETE' });
+      const gate = rl.hit(ip, 'write', rl.LIMITS.writesPerMin);
+      if (!gate.ok) return tooMany(res, gate);
+      const uidFilter = actor.authRequired ? actor.userId : undefined;
+      const removed = ledger.remove(db, ledgerItemMatch[1], uidFilter);
+      if (!removed) return fail(res, 404, 'NOT_FOUND', 'ledger entry not found');
+      persist();
+      return send(res, 200, { deleted: removed.id, undo: true });
+    }
+
     if (p === '/api/ledger') {
       if (!requireAuth(res, actor)) return;
       if (m === 'POST') {
@@ -770,23 +819,41 @@ const server = http.createServer(async (req, res) => {
           const lp = db.products.find((x) => x.id === body.productId);
           if (!lp || !ownerMatches(lp, actor)) return fail(res, 404, 'NOT_FOUND', 'product not found');
         }
+        if (Array.isArray(body.entries)) {
+          for (const item of body.entries) {
+            if (item?.productId) {
+              const lp = db.products.find((x) => x.id === item.productId);
+              if (!lp || !ownerMatches(lp, actor)) return fail(res, 404, 'NOT_FOUND', 'product not found');
+            }
+          }
+          const items = ledger.addBatch(db, body.entries, body.productId || null, actor.userId);
+          persist();
+          return send(res, 201, { items });
+        }
         const entry = ledger.add(db, { ...body, userId: actor.userId });
         persist();
         return send(res, 201, entry);
       }
       if (m === 'GET') {
         const productId = url.searchParams.get('productId') || undefined;
+        const type = url.searchParams.get('type') || undefined;
+        const q = url.searchParams.get('q') || undefined;
+        const baseCurrency = url.searchParams.get('baseCurrency') || 'CNY';
+        const fx = url.searchParams.get('fx') || undefined;
+        const limit = Math.min(Number(url.searchParams.get('limit') || 100), 500);
+        const uidFilter = actor.authRequired ? actor.userId : undefined;
         if (productId) {
           const lp = db.products.find((x) => x.id === productId);
           if (!lp || !ownerMatches(lp, actor)) {
-            return send(res, 200, { items: [], summary: { income: 0, cost: 0, profit: 0, currency: 'CNY', byCurrency: [], mixed: false } });
+            return send(res, 200, {
+              items: [],
+              summary: ledger.summary({ products: [], ledger: [] }, { baseCurrency, fx }),
+            });
           }
         }
-        const limit = Math.min(Number(url.searchParams.get('limit') || 50), 500);
-        const uidFilter = actor.authRequired ? actor.userId : undefined;
         return send(res, 200, {
-          items: ledger.list(db, { productId, userId: uidFilter, limit }),
-          summary: ledger.summary(db, { productId, userId: uidFilter }),
+          items: ledger.list(db, { productId, type, q, userId: uidFilter, limit }),
+          summary: ledger.summary(db, { productId, userId: uidFilter, baseCurrency, fx }),
         });
       }
       return fail(res, 405, 'METHOD_NOT_ALLOWED', 'use GET or POST', { allow: 'GET, POST' });

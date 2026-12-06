@@ -166,15 +166,17 @@ v2 改为**真实阶段上报**：出图链路按「已完成 i/n 张」推进�
 {
   "id": "l_77",
   "productId": "p_8f2a",
-  "type": "income | cost | fee | shipping | ads | refund",
+  "type": "income | cost | duty | fee | shipping | ads | refund",
   "amount": 128.5,
   "currency": "CNY",
   "note": "首单",
+  "orderNo": "SHP-01",
+  "deletedAt": null,
   "occurredAt": "2026-12-05T09:00:00.000Z"
 }
 ```
 
-`currency` 服务端会统一转大写。
+`currency` 服务端会统一转大写。**[v2.4 扩充]** `type` 新增 `duty`（海关税/关税与清关费）；新增可选 `orderNo`（批次/运单号，最长 64 字符）与软删标记 `deletedAt`。
 
 ## 2. 接口清单（16 个）
 
@@ -196,6 +198,9 @@ v2 改为**真实阶段上报**：出图链路按「已完成 i/n 张」推进�
 | 14 | POST | `/api/assets/:id/restore` | **[v2 补登记]** 撤销软删 |
 | 15 | DELETE | `/api/jobs/:id` | **[v2 补登记]** 取消任务 |
 | 16 | GET | `/api/jobs` | **[v2 新增]** 任务列表（按商品/状态过滤） |
+| 17 | DELETE | `/api/ledger/:id` | **[v2.4 新增]** 软删账目（6 秒内可撤销） |
+| 18 | POST | `/api/ledger/:id/restore` | **[v2.4 新增]** 撤销软删账目 |
+| 19 | POST | `/api/ledger/ai` | **[v2.4 新增]** AI 财务管家（自然语言拆单记账 + 跨境利润/关税复盘，走 `TEXT` / DeepSeek） |
 
 > 13–15 在 v1 时期就已实现并被前端调用（仓库删除 + 6 秒撤销条），只是从没写进契约。
 
@@ -313,14 +318,45 @@ v2 改为**真实阶段上报**：出图链路按「已完成 i/n 张」推进�
 ### 9) POST /api/ledger
 
 ```json
-{ "productId": "p_8f2a", "type": "income", "amount": 128.5, "currency": "CNY", "note": "首单" }
+{ "productId": "p_8f2a", "type": "income", "amount": 128.5, "currency": "CNY", "note": "首单", "orderNo": "SHP-01" }
 ```
 
-返回 201 + LedgerEntry（服务端补 `id` / `occurredAt`）。`amount` 必须为正数，`type` 必须在枚举内，否则 400。
+返回 201 + LedgerEntry（服务端补 `id` / `occurredAt`）。`amount` 必须为正数，`type` 必须在枚举（`income|cost|duty|fee|shipping|ads|refund`）内，否则 400。
+**[v2.4 新增] 批量入账**：若请求体传入 `{ "entries": [ ... ] }`（1–30 条，供 AI 拆单确认一键入账），全部校验通过后返回 201 + `{ "items": [LedgerEntry] }`。
+
+### 9b) DELETE /api/ledger/:id 与 POST /api/ledger/:id/restore　**[v2.4 新增]**
+
+- `DELETE /api/ledger/:id`：软删指定账目（写入 `deletedAt`），列表与汇总自动剔除，返回 `{ "deleted": "l_77", "undo": true }`；不存在返回 404。
+- `POST /api/ledger/:id/restore`：清除 `deletedAt` 恢复账目，返回 `{ "restored": "l_77" }`；不存在返回 404。
+
+### 9c) POST /api/ledger/ai　**[v2.4 新增]**
+
+AI 跨境财务管家（`AI_MOCK=0` 时调用 `TEXT` 能力即 DeepSeek；`AI_MOCK=1` 时走内置规则拆单与真实账目计算引擎）：
+
+```json
+{ "productId": "p_8f2a", "message": "发美区一批货：拿货 2800 元，空运 140 刀，海关税 65 刀", "baseCurrency": "CNY" }
+```
+
+返回 200：
+
+```json
+{
+  "mode": "mock | live",
+  "reply": "已为你识别出 3 笔跨境支出…",
+  "draftEntries": [
+    { "type": "cost", "amount": 2800, "currency": "CNY", "note": "拿货" },
+    { "type": "shipping", "amount": 140, "currency": "USD", "note": "空运" },
+    { "type": "duty", "amount": 65, "currency": "USD", "note": "海关税" }
+  ],
+  "insights": [
+    { "level": "ok | warn | bad", "title": "…", "detail": "…" }
+  ]
+}
+```
 
 ### 10) GET /api/ledger
 
-`?productId=p_8f2a&limit=50` →
+`?productId=p_8f2a&limit=50&type=duty&baseCurrency=CNY` →
 
 ```json
 {
@@ -328,15 +364,26 @@ v2 改为**真实阶段上报**：出图链路按「已完成 i/n 张」推进�
   "summary": {
     "income": 128.5, "cost": 40, "profit": 88.5, "currency": "CNY",
     "byCurrency": [
-      { "currency": "CNY", "count": 3, "income": 128.5, "cost": 40, "profit": 88.5 },
-      { "currency": "USD", "count": 1, "income": 50, "cost": 0, "profit": 50 }
+      { "currency": "CNY", "count": 3, "income": 128.5, "cost": 40, "profit": 88.5, "landedCost": 30, "margin": 68.87, "breakdown": { "cost": 0, "shipping": 30, "duty": 0, "fee": 0, "ads": 10, "refund": 0 } },
+      { "currency": "USD", "count": 1, "income": 50, "cost": 0, "profit": 50, "landedCost": 0, "margin": 100, "breakdown": { "cost": 0, "shipping": 0, "duty": 0, "fee": 0, "ads": 0, "refund": 0 } }
     ],
-    "mixed": true
+    "mixed": true,
+    "converted": {
+      "baseCurrency": "CNY",
+      "grossIncome": 490.5, "refund": 0, "income": 490.5,
+      "landedCost": 30, "cost": 40, "profit": 450.5, "margin": 91.85, "roi": 1126.25,
+      "breakdown": { "cost": 0, "shipping": 30, "duty": 0, "fee": 0, "ads": 10, "refund": 0 }
+    },
+    "byProduct": [
+      { "productId": "p_8f2a", "title": "手作家具 / 餐桌", "platform": "shopee", "count": 4, "income": 490.5, "landedCost": 30, "duty": 0, "shipping": 30, "ads": 10, "cost": 40, "profit": 450.5, "margin": 91.85, "tag": "高毛利" }
+    ],
+    "rates": { "CNY": 1, "USD": 7.24 }
   }
 }
 ```
 
 **[v2 修正] 混币不再混算**。v1 把不同币种的 `amount` 直接相加、`currency` 取第一条记录 —— 跨境项目记一笔 USD 一笔 CNY，利润就是错的。
+**[v2.4 扩充]**：保留所有 v2 字段不变；新增 `converted`（按参考汇率折算为 `baseCurrency` 的统一总损益、到岸硬成本 `landedCost`、科目明细 `breakdown`、净利率 `margin` 与 `roi`）及 `byProduct`（全店各商品横向复盘对比）。
 
 - `byCurrency`：按币种分组，条目多的排前面。**新前端应读这个。**
 - 顶层 `income/cost/profit/currency`：**保留不变**，取 `byCurrency[0]`（条目最多的币种）。**现有前端三张卡无需任何修改。**
@@ -407,6 +454,7 @@ body `{ "cap": "TEXT" | "IMAGE" | "ASR" | "VIDEO" }` → `{ ok, cap, ms, model, 
 
 | 日期 | 版本 | 变更 | 提出人 |
 |------|------|------|--------|
+| 2026-12-06 | **v2.4** | **跨境账本与 AI 财务管家升级**：`LedgerEntry.type` 新增 `duty`（海关税/关税）；`POST /api/ledger` 支持可选 `orderNo` 与 `entries[]` 批量入账；新增 `DELETE /api/ledger/:id` 与 `POST /api/ledger/:id/restore` 软删与撤销；`GET /api/ledger` 在保留全部 v2 字段基础上新增 `converted`（本位币折算总盘、到岸成本 `landedCost`、各科目拆解 `breakdown`、净利率 `margin`）与 `byProduct`（多商品复盘排行）；新增 `POST /api/ledger/ai`（复用 DeepSeek `TEXT` 能力支持自然语言拆单记账与跨境税费/利润复盘，含 `AI_MOCK=1` 兜底） | 马 |
 | 2026-12-01 | **v2.3** | `type=video` 的 `params.targetLang` 枚举由 `en|th|vi|ja|ko|ru|pt` 扩充为 `en|th|vi|ja|ko|ru|pt|zh`（中文）；不拆分 zh-CN / 简繁体。不在枚举内仍返回 400 `BAD_REQUEST`。不传时仍默认 `en` | 马 |
 | 2026-12-01 | **v2.2** | `type=video` 的 `params.targetLang` 枚举由 `en|th|vi` 扩充为 `en|th|vi|ja|ko|ru|pt`（日语、韩语、俄语、葡萄牙语）；不在枚举内返回 400 `BAD_REQUEST`。不传时仍默认 `en` | 马 |
 | 2026-12-01 | **v2.1** | `type=video` 新增可选 `params.hint`：用户对视频内容/口播的补充说明，字符串，最长 1000 个 Unicode 码点；超长或非字符串返回 400 `BAD_REQUEST`。留空或不传时行为与 v2 一致。真实翻译将其写入 prompt 作语境参考，不覆盖 ASR 结果 | 马 |

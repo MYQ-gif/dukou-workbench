@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="./apple-theme.css">
 <link rel="stylesheet" href="./chroma-scanner.css">
+<link rel="stylesheet" href="./midday-ledger.css">
 </head>
 <body>
 <!-- 外框：只有一条顶栏，不上阴影不上分隔线 -->
@@ -170,23 +171,145 @@
     </div>
   </section>
 
-  <!-- 记账：主人负责 -->
-  <section class="panel hidden" data-panel="ledger">
-    <div class="row">
-      <select id="lType" class="ctl" aria-label="类型">
-        <option value="income">收入</option>
-        <option value="cost">成本</option>
-        <option value="fee">平台费</option>
-        <option value="shipping">运费</option>
-        <option value="ads">广告</option>
-        <option value="refund">退款</option>
-      </select>
-      <input id="lAmount" class="ctl" type="number" placeholder="金额" step="0.01" inputmode="decimal">
-      <input id="lNote" class="ctl grow" placeholder="备注，比如：首单 / 海运 / 广告投放">
-      <button id="btnLedger" class="btn-primary" type="button">记一笔</button>
+  <!-- 记账与跨境复盘（Viewz 风格：左看板 + 右 DeepSeek 财务管家） -->
+  <section class="panel hidden lg-panel" data-panel="ledger">
+    <div class="lg-toolbar">
+      <div class="lg-seg-group" role="group" aria-label="账本范围">
+        <button id="lgScopeCur" class="lg-seg active" type="button">当前商品</button>
+        <button id="lgScopeAll" class="lg-seg" type="button">全店总账</button>
+      </div>
+      <div class="lg-seg-group" role="group" aria-label="视图切换">
+        <button id="lgViewOverview" class="lg-seg active" type="button">损益与流水</button>
+        <button id="lgViewReview" class="lg-seg" type="button">跨境复盘 &amp; 关税测算</button>
+      </div>
+      <div class="lg-tools-right">
+        <label class="lg-fx-box" title="修改美元兑人民币参考汇率，看板将实时重算">
+          <span>1 USD =</span>
+          <input id="lgUsdRate" type="number" step="0.01" min="0.1" value="7.24" aria-label="USD兑CNY汇率">
+          <span>CNY</span>
+        </label>
+        <select id="lgBaseCur" class="ctl" aria-label="折算本位币">
+          <option value="CNY">折算本位币：CNY (¥)</option>
+          <option value="USD">折算本位币：USD ($)</option>
+        </select>
+        <button id="btnLedgerExport" class="btn" type="button">导出 CSV</button>
+      </div>
     </div>
-    <div id="summary" class="stats"></div>
-    <ul id="ledgerList" class="ledger"></ul>
+
+    <div class="lg-workspace">
+      <!-- 左栏：结构化损益看板与复盘工具 -->
+      <div class="lg-main">
+        <!-- 4 张核心财务指标卡 -->
+        <div id="summary" class="stats lg-kpis"></div>
+
+        <!-- 成本结构比例尺 & 多币种原币结算胶囊 -->
+        <div id="lgStructure" class="lg-card lg-structure"></div>
+
+        <!-- 视图 1：日常入账与结构化流水 -->
+        <div id="lgPaneOverview" class="lg-pane">
+          <div class="lg-card lg-entry-card">
+            <div class="lg-card-head">
+              <span class="lg-card-title">手工快速入账</span>
+              <span id="lgEntryScopeHint" class="lg-muted">记入当前商品 · 也可在右侧用一句话让 AI 自动拆单</span>
+            </div>
+            <div class="row lg-form-row">
+              <select id="lType" class="ctl" aria-label="科目类型">
+                <option value="income">销售收入 (+)</option>
+                <option value="cost">采购成本 (-)</option>
+                <option value="duty">海关关税 (-)</option>
+                <option value="shipping">国际运费 (-)</option>
+                <option value="fee">平台佣金 (-)</option>
+                <option value="ads">广告投流 (-)</option>
+                <option value="refund">退款售后 (-)</option>
+              </select>
+              <select id="lCurrency" class="ctl" aria-label="币种">
+                <option value="CNY">CNY ¥</option>
+                <option value="USD">USD $</option>
+                <option value="EUR">EUR €</option>
+                <option value="SGD">SGD S$</option>
+                <option value="THB">THB ฿</option>
+                <option value="JPY">JPY ¥</option>
+                <option value="GBP">GBP £</option>
+              </select>
+              <input id="lAmount" class="ctl lg-amt-in" type="number" placeholder="金额" step="0.01" min="0.01" inputmode="decimal">
+              <input id="lOrderNo" class="ctl lg-ord-in" type="text" placeholder="单号/批次（可选）" maxlength="64">
+              <input id="lNote" class="ctl grow" placeholder="备注，如：美森快船头程 / 报关关税 / 首周回款">
+              <button id="btnLedger" class="btn-primary" type="button">记一笔</button>
+            </div>
+          </div>
+
+          <div class="lg-card lg-table-card">
+            <div class="lg-filter-bar">
+              <div id="lgFilterRow" class="lg-chips">
+                <button class="chip on" data-ltype="" type="button">全部</button>
+                <button class="chip" data-ltype="income" type="button">收入</button>
+                <button class="chip" data-ltype="duty" type="button">海关税</button>
+                <button class="chip" data-ltype="shipping" type="button">运费</button>
+                <button class="chip" data-ltype="cost" type="button">成本</button>
+                <button class="chip" data-ltype="ads" type="button">广告</button>
+                <button class="chip" data-ltype="fee" type="button">平台费</button>
+                <button class="chip" data-ltype="refund" type="button">退款</button>
+              </div>
+              <input id="lgSearch" class="ctl lg-search" type="search" placeholder="搜备注 / 单号 / 币种…">
+            </div>
+            <ul id="ledgerList" class="ledger lg-list"></ul>
+          </div>
+        </div>
+
+        <!-- 视图 2：跨境深度复盘 & 关税保本定价测算 -->
+        <div id="lgPaneReview" class="lg-pane hidden">
+          <div id="lgBreakdownCard" class="lg-card"></div>
+          <div id="lgProductMatrix" class="lg-card"></div>
+
+          <div class="lg-card lg-calc-card">
+            <div class="lg-card-head">
+              <span class="lg-card-title">跨境单件关税 &amp; 保本定价模拟器（Landed Cost Calculator）</span>
+              <button id="btnCalcAskAi" class="btn lg-btn-sm" type="button">发给 AI 管家评估策略</button>
+            </div>
+            <div class="lg-calc-grid">
+              <label><span>单件采购成本 (CNY)</span><input id="cCost" class="ctl" type="number" value="65" min="0" step="1"></label>
+              <label><span>单件国际运费 (CNY)</span><input id="cShip" class="ctl" type="number" value="28" min="0" step="1"></label>
+              <label><span>海关关税率 (%)</span><input id="cDuty" class="ctl" type="number" value="12" min="0" max="80" step="0.5"></label>
+              <label><span>平台佣金率 (%)</span><input id="cFee" class="ctl" type="number" value="10" min="0" max="50" step="0.5"></label>
+              <label><span>广告投流费率 (%)</span><input id="cAds" class="ctl" type="number" value="12" min="0" max="60" step="0.5"></label>
+              <label><span>目标净利率 (%)</span><input id="cMargin" class="ctl" type="number" value="25" min="0" max="70" step="1"></label>
+            </div>
+            <div id="lgCalcResult" class="lg-calc-out"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右栏：算盘 · AI 跨境财务管家（对标 Viewz Leo，可直连 DeepSeek） -->
+      <aside class="lg-ai-aside" aria-label="AI 财务管家">
+        <div class="lg-ai-head">
+          <div class="lg-ai-brand">
+            <span class="lg-ai-mark">算</span>
+            <div>
+              <div class="lg-ai-title">算盘 · AI 财务管家</div>
+              <div class="lg-ai-sub">自然语言拆单记账 · 关税与利润复盘</div>
+            </div>
+          </div>
+          <div class="lg-ai-head-actions">
+            <span id="lgAiBadge" class="chip-state off">检测中</span>
+            <button id="lgAiClear" class="link" type="button" title="清空对话">清空</button>
+          </div>
+        </div>
+
+        <div class="lg-ai-quick">
+          <button class="chip lg-qchip" data-q="帮我深度复盘当前账目：海关税、国际运费和成本占比健康吗？利润漏在哪了？" type="button">复盘税费与利润漏点</button>
+          <button class="chip lg-qchip" data-q="如果目的国海关关税上调到 20%，想保住 25% 净利率，售价至少该定多少 USD？" type="button">模拟 20% 关税调价</button>
+          <button class="chip lg-qchip" data-q="对比我全店所有商品，排出利润红黑榜，哪款该加投流、哪款该止损？" type="button">全店 SKU 红黑榜</button>
+          <button class="chip lg-qchip" data-fill="发美区一批货：拿货成本 2600 元，DHL 空运 145 刀，预缴海关关税 68 刀，TikTok 广告 45 刀，首周回款 890 刀" type="button">示例：一句话拆单记账</button>
+        </div>
+
+        <div id="lgAiLog" class="lg-ai-log"></div>
+
+        <div class="lg-ai-composer">
+          <textarea id="lgAiInput" rows="2" placeholder="直接说话记账（如：海运 160 刀，海关税 72 刀）或提问复盘…"></textarea>
+          <button id="btnLgAiSend" class="btn-primary" type="button">发送</button>
+        </div>
+      </aside>
+    </div>
   </section>
 
   <!-- 接口：卓负责 -->

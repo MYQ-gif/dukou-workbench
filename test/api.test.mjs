@@ -306,6 +306,69 @@ test('GET /api/ledger 按币种分组，且保留前端依赖的顶层字段', a
   assert.equal(body.summary.profit, 70, '顶层数字不应混入 USD');
 });
 
+test('账本 v2.4：支持海关税 duty、批量入账、本位币折算、软删恢复与 AI 拆单复盘', async () => {
+  // 1. 批量入账含海关税与国际运费
+  const batch = await postJSON('/api/ledger', {
+    productId,
+    entries: [
+      { type: 'duty', amount: 20, currency: 'USD', orderNo: 'CUS-01', note: '美国海关关税' },
+      { type: 'shipping', amount: 30, currency: 'USD', note: 'DHL 头程运费' },
+    ],
+  });
+  assert.equal(batch.status, 201);
+  assert.equal(batch.body.items.length, 2);
+  const dutyEntryId = batch.body.items[0].id;
+
+  // 2. 验证折算汇总与到岸硬成本 landedCost
+  const sumRes = await json(`/api/ledger?productId=${productId}&baseCurrency=CNY&fx=USD:7.0`);
+  assert.equal(sumRes.status, 200);
+  const conv = sumRes.body.summary.converted;
+  assert.equal(conv.baseCurrency, 'CNY');
+  // 之前 CNY: income 100, cost 30; USD(按7.0): income 50*7=350, duty 20*7=140, shipping 30*7=210
+  assert.equal(conv.income, 450);
+  assert.equal(conv.breakdown.duty, 140);
+  assert.equal(conv.breakdown.shipping, 210);
+  assert.equal(conv.landedCost, 30 + 140 + 210);
+  assert.ok(Array.isArray(sumRes.body.summary.byProduct) && sumRes.body.summary.byProduct.length >= 1);
+
+  // 3. 软删与恢复
+  const delRes = await json(`/api/ledger/${dutyEntryId}`, { method: 'DELETE' });
+  assert.equal(delRes.status, 200);
+  assert.equal(delRes.body.deleted, dutyEntryId);
+
+  const afterDel = await json(`/api/ledger?productId=${productId}&baseCurrency=CNY&fx=USD:7.0`);
+  assert.equal(afterDel.body.summary.converted.breakdown.duty, 0, '软删后不应计入关税汇总');
+
+  const resRestore = await postJSON(`/api/ledger/${dutyEntryId}/restore`, {});
+  assert.equal(resRestore.status, 200);
+  const afterRestore = await json(`/api/ledger?productId=${productId}&baseCurrency=CNY&fx=USD:7.0`);
+  assert.equal(afterRestore.body.summary.converted.breakdown.duty, 140, '恢复后关税应重新计入');
+
+  // 4. AI 财务管家：自然语言拆单 + 复盘问答
+  const aiSplit = await postJSON('/api/ledger/ai', {
+    productId,
+    message: '发美区一批货：拿货成本 1500 元，空运运费 90 刀，预缴海关关税 45 刀',
+  });
+  assert.equal(aiSplit.status, 200);
+  assert.equal(aiSplit.body.draftEntries.length, 3);
+  assert.deepEqual(
+    aiSplit.body.draftEntries.map((d) => [d.type, d.amount, d.currency]),
+    [
+      ['cost', 1500, 'CNY'],
+      ['shipping', 90, 'USD'],
+      ['duty', 45, 'USD'],
+    ],
+  );
+
+  const aiReview = await postJSON('/api/ledger/ai', {
+    productId,
+    message: '帮我复盘当前海关税和运费占比健康吗？',
+  });
+  assert.equal(aiReview.status, 200);
+  assert.equal(aiReview.body.draftEntries.length, 0);
+  assert.ok(aiReview.body.reply.includes('净营收') || aiReview.body.reply.includes('关税'));
+});
+
 /* ---------------- 视频翻译（mock） ---------------- */
 
 test('mock 视频任务返回字幕、可下载 srtUrl 与可播放 videoUrl', async () => {
