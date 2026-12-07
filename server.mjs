@@ -22,6 +22,7 @@ import * as visual from './lib/visual.mjs';
 import * as store from './lib/store.mjs';
 import * as rl from './lib/ratelimit.mjs';
 import * as zhihuOAuth from './lib/zhihu-oauth.mjs';
+import * as zhihuEco from './lib/zhihu-eco.mjs';
 import { mode as aiMode, providerStatus, ffmpegStatus } from './lib/ai.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -360,6 +361,18 @@ const server = http.createServer(async (req, res) => {
     if (m === 'GET' && p === '/api/health') {
       const ffmpeg = await ffmpegStatus();
       return send(res, 200, { ok: true, version: VERSION, aiMode: aiMode(), ffmpeg });
+    }
+
+    /* ---- 1b. 免登录只读示范商品与知乎出海避坑洞察（零 API 消耗、零私有数据） ---- */
+    if (m === 'GET' && p === '/api/demo/showcase') {
+      const baseCurrency = url.searchParams.get('baseCurrency') || 'CNY';
+      const fx = url.searchParams.get('fx') || undefined;
+      return send(res, 200, zhihuEco.getDemoShowcase({ baseCurrency, fx }));
+    }
+    if (m === 'GET' && p === '/api/zhihu/insights') {
+      const market = url.searchParams.get('market') || 'all';
+      const q = url.searchParams.get('q') || '';
+      return send(res, 200, zhihuEco.getZhihuInsights({ market, q }));
     }
 
     /* ---- 1a. 知乎 OAuth 2.0 授权登录 ---- */

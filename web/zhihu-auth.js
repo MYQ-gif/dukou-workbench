@@ -218,29 +218,54 @@
           <div>✓ <b>免填密码</b>：通过知乎官方 OAuth 2.0 授权一键进入（需已绑手机号实名号）</div>
         </div>
         <button type="button" class="dk-gate-cta" id="btnGateZhihuLogin">使用知乎账号登录 →</button>
-        <button type="button" class="dk-gate-sub" id="btnGateBackHero">← 返回动态首屏预览</button>
+        <div style="display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:10px;">
+          <button type="button" class="dk-gate-sub" id="btnGateGuestDemo">先继续浏览只读示范屋</button>
+          <button type="button" class="dk-gate-sub" id="btnGateBackHero">← 返回动态首屏</button>
+        </div>
       </div>
     `;
     document.body.appendChild(gate);
     gate.querySelector('#btnGateZhihuLogin')?.addEventListener('click', () => {
       location.href = '/auth/zhihu/login';
     });
+    gate.querySelector('#btnGateGuestDemo')?.addEventListener('click', () => {
+      gate.classList.add('hidden');
+      window.__dukouOnGuestReadOnly?.();
+    });
     gate.querySelector('#btnGateBackHero')?.addEventListener('click', () => {
+      gate.classList.add('hidden');
       if (typeof window.__dukouShowHero === 'function') window.__dukouShowHero();
+    });
+    gate.addEventListener('click', (ev) => {
+      if (ev.target === gate) gate.classList.add('hidden');
     });
     return gate;
   }
 
-  function updateGateVisibility() {
+  function updateGateVisibility(forceShow = false) {
     const gate = ensureGateEl();
-    const shouldLock = Boolean(status.authRequired && !status.loggedIn);
+    const shouldLock = Boolean(forceShow && status.authRequired && !status.loggedIn);
     gate.classList.toggle('hidden', !shouldLock);
+    if (status.authRequired && !status.loggedIn) {
+      window.__dukouOnGuestReadOnly?.();
+    } else if (status.loggedIn) {
+      window.__dukouOnAuthLoggedIn?.(status);
+    }
   }
 
-  window.__dukouShowAuthGate = () => {
+  window.__dukouAuthState = () => ({ ...status });
+
+  window.__dukouShowAuthGate = (reason) => {
     status.authRequired = true;
     status.loggedIn = false;
-    updateGateVisibility();
+    const gate = ensureGateEl();
+    const desc = gate.querySelector('.dk-gate-desc');
+    if (desc && reason) {
+      desc.textContent = reason;
+    } else if (desc) {
+      desc.textContent = '当前为只读示范预览，登录知乎账号即可解锁 AI 生图、视频翻译与您的独立私密账本。';
+    }
+    updateGateVisibility(true);
   };
 
   async function onAuthClick() {
@@ -320,7 +345,7 @@
     } catch { /* ignore */ }
     syncUserCacheIsolation();
     renderButtons();
-    updateGateVisibility();
+    updateGateVisibility(false);
   }
 
   function handleRedirectResult() {

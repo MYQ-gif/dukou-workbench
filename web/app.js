@@ -48,7 +48,7 @@ function formatHttpError(res, data, fallback) {
   return msg || fallback || `HTTP ${res.status}`;
 }
 
-async function api(path, { method = 'GET', body, headers } = {}) {
+async function api(path, { method = 'GET', body, headers, silentAuth = false } = {}) {
   const res = await fetch(path, {
     method,
     headers: body ? { 'content-type': 'application/json', ...headers } : headers,
@@ -56,7 +56,7 @@ async function api(path, { method = 'GET', body, headers } = {}) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    if (res.status === 401 && data?.error?.code === 'AUTH_REQUIRED') {
+    if (res.status === 401 && data?.error?.code === 'AUTH_REQUIRED' && !silentAuth) {
       window.__dukouShowAuthGate?.();
     }
     const err = new Error(formatHttpError(res, data));
@@ -72,12 +72,13 @@ async function api(path, { method = 'GET', body, headers } = {}) {
 async function loadProducts(preferId) {
   let items = [];
   try {
-    const res = await api('/api/products?limit=50');
+    const res = await api('/api/products?limit=50', { silentAuth: true });
     items = res.items || [];
   } catch (err) {
     if (err.status === 401) {
       state.products = [];
       state.current = null;
+      window.__dukouOnGuestReadOnly?.();
       return;
     }
     throw err;
@@ -2062,7 +2063,20 @@ async function loadLedger() {
   if (lgState.usdRate > 0) qs.set('fx', `USD:${lgState.usdRate}`);
   qs.set('limit', '200');
 
-  const data = await api(`/api/ledger?${qs.toString()}`);
+  let data;
+  try {
+    data = await api(`/api/ledger?${qs.toString()}`, { silentAuth: true });
+  } catch (err) {
+    if (err.status === 401) {
+      const demoQs = new URLSearchParams({ baseCurrency: lgState.baseCurrency });
+      if (lgState.usdRate > 0) demoQs.set('fx', `USD:${lgState.usdRate}`);
+      const demo = await fetch(`/api/demo/showcase?${demoQs.toString()}`).then((r) => r.json()).catch(() => null);
+      data = demo?.ledger || { items: [], summary: {} };
+      data._readOnlyDemo = true;
+    } else {
+      throw err;
+    }
+  }
   lgState.lastData = data;
   const s = data.summary || {};
   const conv = s.converted || {
@@ -3352,6 +3366,7 @@ $('#btnVideo').onclick = async () => {
     if (hint) params.hint = hint;
     const { jobId } = await api('/api/jobs', { method: 'POST', body: { type: 'video', productId: state.current.id, params } });
     const result = await jobPromise(jobId);
+    state.lastVideoResult = result;
     const rows = (result.subtitles || []).map((s) => `<tr><td class="ts">${s.start}–${s.end}s</td><td>${esc(s.text)}</td></tr>`).join('');
     const lang = result.lang || $('#vLang').value || 'en';
     // 已烧入硬字幕时不再叠挂外挂 <track> 避免双层重影；未烧硬字幕或原片预览时挂 WebVTT 轨
@@ -3678,6 +3693,11 @@ function initTheme() {
   }
   await loadProducts();
   loadMeta();
+  window.__dukouGetShareContext = () => ({
+    product: state.current || null,
+    ledger: lgState.lastData || null,
+    video: state.lastVideoResult || null,
+  });
 })();
 
 /* 附件托盘：多图可见、可单张移除 */
