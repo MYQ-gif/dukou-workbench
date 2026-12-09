@@ -180,6 +180,26 @@ html[data-ui-mode="dark"] #dukouHeroIntro {
   border: 1px solid var(--sh-ink);
 }
 
+/* 知乎黑客松直达投票主按钮（与暖橙主 CTA 形成高辨识度对比） */
+.dk-pill-vote {
+  background: linear-gradient(135deg, #0066ff 0%, #1772f6 100%);
+  color: #ffffff !important;
+  border: 1px solid rgba(0, 102, 255, 0.55);
+  text-decoration: none;
+  box-shadow: 0 6px 18px rgba(0, 102, 255, 0.24);
+}
+
+.dk-pill-vote:hover {
+  filter: brightness(1.07);
+  box-shadow: 0 8px 22px rgba(0, 102, 255, 0.34);
+}
+
+.dk-pill-vote .dk-vote-ic {
+  font-size: 10px;
+  line-height: 1;
+  transform: translateY(-0.5px);
+}
+
 .dk-pill-hot {
   background: var(--sh-orange);
   color: #ffffff;
@@ -789,15 +809,25 @@ canvas.dk-fx {
 @media (max-width: 900px) {
   #dukouHeroIntro {
     --sh-cw: 84vw;
-    --sh-ch: 250px;
+    --sh-ch: 240px;
+    overflow-y: auto;
   }
   .dk-hero-links,
-  .dk-hero-tag {
+  .dk-hero-tag,
+  .dk-drag-hint {
     display: none;
   }
   .dk-hero-head {
     grid-template-columns: 1fr;
-    gap: 14px;
+    gap: 12px;
+  }
+  .dk-hero-cta-row {
+    gap: 8px;
+  }
+  .dk-pill-btn {
+    height: 38px;
+    padding: 0 15px;
+    font-size: 13px;
   }
   .dk-twin-raw,
   .dk-twin-out {

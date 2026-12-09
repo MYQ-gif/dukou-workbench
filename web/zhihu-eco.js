@@ -366,8 +366,8 @@
       a.href = HACKATHON_URL;
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
-      a.title = '前往知乎黑客松 S3「渡口」作品页点赞与留言反馈';
-      a.innerHTML = `${FOX_SVG}<span>黑客松作品页 ↗</span>`;
+      a.title = '前往知乎黑客松 S3「渡口」作品页投票点赞支持';
+      a.innerHTML = `${FOX_SVG}<span>为渡口投票 ↗</span>`;
       const authBtn = document.getElementById('btnZhihuAuth');
       if (authBtn && authBtn.nextSibling) topbarRight.insertBefore(a, authBtn.nextSibling);
       else topbarRight.prepend(a);
@@ -381,7 +381,7 @@
       a.href = HACKATHON_URL;
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
-      a.innerHTML = `${FOX_SVG}<span>黑客松 S3 作品页 ↗</span>`;
+      a.innerHTML = `${FOX_SVG}<span>投票支持 ↗</span>`;
       heroActions.prepend(a);
     }
 

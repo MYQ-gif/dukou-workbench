@@ -293,6 +293,10 @@
           </p>
           <div class="dk-hero-cta-row">
             <button type="button" class="dk-pill-btn dk-pill-hot" data-enter-workbench>立即开始使用 →</button>
+            <a class="dk-pill-btn dk-pill-vote" id="btnHeroVote" href="https://www.zhihu.com/hackathon/project/120208?activity_code=zhihu_hackathon_2026_p3" target="_blank" rel="noopener noreferrer">
+              <span class="dk-vote-ic" aria-hidden="true">▲</span>
+              <span>为渡口投票点赞 ↗</span>
+            </a>
             <span class="dk-drag-hint">↔ 左右拖拽光束传送带对比原图与成品</span>
           </div>
           <div class="dk-telemetry">
